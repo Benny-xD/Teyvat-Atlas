@@ -33,6 +33,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 using System.Threading;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 
@@ -53,25 +54,225 @@ internal sealed class AtlasLive:Form {
   try{var data=Encoding.UTF8.GetBytes(json.Serialize(o)+"\n");output.Write(data,0,data.Length);output.Flush();}catch{Application.Exit();}
  }
  internal sealed class Cmd {
+  public int[] pieces {get;set;}
   public string kind {get;set;}public string radar {get;set;}public string photo {get;set;}
+  public bool discreet {get;set;}public string[] padKeys {get;set;}public bool wheel {get;set;}public int[] dock {get;set;}public bool controller {get;set;}public bool hdr {get;set;}
   public string[] keys {get;set;} public double[] crop {get;set;}
   public string layout {get;set;}public bool autoMap {get;set;}public bool loot {get;set;}public string hud {get;set;} public double? turn {get;set;}public int range {get;set;}
   public double[][] route {get;set;} public bool map {get;set;}public int seq {get;set;}
  }
+ 
+ 
+ [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder sb,int size);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+ delegate bool EnumWindowsProc(IntPtr w,IntPtr data);
+ [StructLayout(LayoutKind.Sequential)] struct RawDevice { public ushort page,usage;public uint flags;public IntPtr target; }
+ [DllImport("user32.dll")]static extern bool RegisterRawInputDevices(RawDevice[] list,uint count,uint size);
+ [DllImport("user32.dll")]static extern uint GetRawInputData(IntPtr data,uint cmd,IntPtr buf,ref uint size,uint header);
+ [DllImport("user32.dll")] static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint affinity);
+ [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr hIcon);
+ NotifyIcon tray; ContextMenuStrip menu; Icon compassIcon;
+ string[] padKeys={"mark","next","undo","floor"};
+ static Icon MakeIcon(){
+  using(var bmp=new Bitmap(32,32)){
+   using(var g=Graphics.FromImage(bmp)){
+    g.SmoothingMode=SmoothingMode.AntiAlias;g.FillEllipse(Brushes.MidnightBlue,1,1,30,30);
+    g.DrawEllipse(Pens.Wheat,3,3,26,26);
+    g.FillPolygon(Brushes.Wheat,new Point[]{new Point(16,0),new Point(20,12),new Point(32,16),new Point(20,20),new Point(16,32),new Point(12,20),new Point(0,16),new Point(12,12)});
+    g.FillEllipse(Brushes.MidnightBlue,12,12,8,8);
+   }
+   IntPtr h=bmp.GetHicon();try{using(var i=Icon.FromHandle(h))return (Icon)i.Clone();}finally{DestroyIcon(h);}
+  }
+ }
+ sealed class NightColors:ProfessionalColorTable {
+  public override Color MenuItemSelected{get{return Color.FromArgb(69,63,103);}}
+  public override Color MenuItemBorder{get{return Color.FromArgb(106,91,144);}}
+  public override Color MenuBorder{get{return Color.FromArgb(92,81,120);}}
+  public override Color ToolStripDropDownBackground{get{return Color.FromArgb(26,28,54);}}
+ }
+ void TrayAction(string title,string command){
+  var item=menu.Items.Add(title);item.ForeColor=Color.Cornsilk;
+  item.Click+=delegate{if(command=="swap")SwitchToAtlas();else Send(new {action=command,map=big});};
+ }
+ void StartTray(){
+  if(tray!=null)return;
+  compassIcon=MakeIcon();
+  menu=new ContextMenuStrip{ShowImageMargin=false,Padding=new Padding(5),Renderer=new ToolStripProfessionalRenderer(new NightColors())};
+  TrayAction("Otevřít Teyvat Atlas","swap");TrayAction("Zobrazit / skrýt radar","radar");TrayAction("Zobrazit / skrýt navigaci","hud");
+  TrayAction("Fotografie cíle","photo");TrayAction("Pozastavit / obnovit trasu","pauseRoute");
+  TrayAction("Zastavit LIVE","stop");
+  tray=new NotifyIcon{Icon=compassIcon,Text="Teyvat Atlas · LIVE",ContextMenuStrip=menu,Visible=true};
+  tray.MouseClick+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left)menu.Show(Cursor.Position);};
+ }
+ bool wheel,adjusting,dragging;int[] original;Point anchor;
+ IntPtr atlas=IntPtr.Zero,previousGame=IntPtr.Zero;
+ long lastDock; 
+ void SwitchToAtlas(){
+  IntPtr target=IntPtr.Zero;
+  EnumWindows(delegate(IntPtr w,IntPtr data){
+   if(!IsWindowVisible(w))return true;
+   var sb=new StringBuilder(240);GetWindowText(w,sb,240);
+   if(sb.ToString().StartsWith("Mapa · Teyvat Atlas",StringComparison.Ordinal)){target=w;return false;}
+   return true;
+  },IntPtr.Zero);
+  if(target!=IntPtr.Zero){previousGame=game;atlas=target;SetForegroundWindow(target);}
+ }
+ void ZoomWheel(IntPtr input){
+  if(!wheel||big||!active||!Visible||!InGame())return;
+  Point m;if(!GetCursorPos(out m)||!RadarBox().Contains(PointToClient(m)))return;
+  uint size=128,header=(uint)(8+2*IntPtr.Size);IntPtr buf=Marshal.AllocHGlobal((int)size);
+  try{
+   uint got=GetRawInputData(input,0x10000003,buf,ref size,header);
+   if(got!=0xffffffff&&got>=header+8&&Marshal.ReadInt32(buf)==0&&(Marshal.ReadInt16(buf,(int)header+4)&0x400)!=0)
+    Send(new {action=Marshal.ReadInt16(buf,(int)header+6)>0?"enlarge":"reduce"});
+  }finally{Marshal.FreeHGlobal(buf);}
+ }
+ void CompleteDock(bool cancel){
+  if(!adjusting)return;
+  if(cancel&&original!=null)dock=original;
+  dragging=adjusting=false;
+  Send(new {dock=dock});Invalidate();
+ }
+ static bool Down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
+ void MoveDock(long t){
+  if(!adjusting||t-lastDock<36)return;
+  lastDock=t;
+  if(Down(27)){CompleteDock(true);return;}
+  int dx=(Down(39)?1:0)-(Down(37)?1:0),dy=(Down(40)?1:0)-(Down(38)?1:0);
+  int dz=(Down(187)||Down(107)?1:0)-(Down(189)||Down(109)?1:0);
+  if(Down(1)){
+   Point m;if(GetCursorPos(out m)){
+    var p=PointToClient(m);var box=RadarBox();
+    if(!dragging&&box.Contains(p)){anchor=new Point(p.X-box.X,p.Y-box.Y);dragging=true;}
+    if(dragging){dx=(p.X-anchor.X)*100/Math.Max(1,Width-box.Width)-dock[0];dy=(p.Y-anchor.Y)*100/Math.Max(1,Height-box.Height-70)-dock[1];}
+   }
+  }else dragging=false;
+  if(dx==0&&dy==0&&dz==0)return;
+  dock[0]=Math.Min(100,Math.Max(0,dock[0]+dx));dock[1]=Math.Min(100,Math.Max(0,dock[1]+dy));dock[2]=Math.Min(60,Math.Max(18,dock[2]+dz));Invalidate();
+ }
+ void RegisterBinding(int i,List<string> bad){
+  string[] p=keys[i].Split('+');if(p.Length!=2)return;
+  uint mods=p[0]=="Ctrl"?2u:p[0]=="Shift"?4u:1u;
+  int fn;uint code;
+  if(p[1].Length==1)code=(uint)p[1][0];
+  else if(p[1].StartsWith("F")&&int.TryParse(p[1].Substring(1),out fn)&&fn>=1&&fn<=12)code=(uint)(111+fn);
+  else return;
+  if(!RegisterHotKey(Handle,310+i,mods|0x4000,code)&&bad!=null)bad.Add(keys[i]);
+ }
+
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+ [DllImport("winmm.dll")] static extern uint joyGetPosEx(uint id,ref Joy state);
+ [StructLayout(LayoutKind.Sequential)] struct Joy { public uint Size,Flags,X,Y,Z,R,U,V,Buttons,Button,Pov,Reserved1,Reserved2; }
+ [StructLayout(LayoutKind.Sequential)] struct Pad {public uint packet;public ushort buttons;public byte lt,rt;public short lx,ly,rx,ry;}
+ [DllImport("xinput1_4.dll")] static extern uint XInputGetState(uint id,out Pad state);
+ readonly System.Windows.Forms.Timer motion=new System.Windows.Forms.Timer{Interval=16};
+ int[] dock={98,96,33};bool hdr,controller,clicked;long lastPad,lastClick;int chord;
+ double rendered,initialTurn;long motionAt;Bitmap previous;
+ static int ReadPad(){
+  try{
+   for(uint n=0;n<4;n++){
+    Pad pad;
+    if(XInputGetState(n,out pad)==0&&(pad.buttons&128)!=0){
+     if((pad.buttons&4)!=0)return 5;if((pad.buttons&8)!=0)return 6;
+     if((pad.buttons&512)!=0)return 7;if((pad.buttons&64)!=0)return 8;
+     if((pad.buttons&32)!=0)return 9;
+     if((pad.buttons&4096)!=0)return 1;if((pad.buttons&8192)!=0)return 2;
+     if((pad.buttons&16384)!=0)return 3;if((pad.buttons&32768)!=0)return 4;
+    }
+   }
+  }catch(DllNotFoundException){}
+  // Windows legacy HID (DualSense / DualShock in USB mode).
+  for(uint n=0;n<8;n++){
+   Joy j=new Joy{Size=52,Flags=128};
+   if(joyGetPosEx(n,ref j)!=0||(j.Buttons&2048)==0)continue;
+   if((j.Buttons&1024)!=0)return 8;if((j.Buttons&256)!=0)return 9;if((j.Buttons&32)!=0)return 7;
+   if((j.Buttons&2)!=0)return 1;if((j.Buttons&4)!=0)return 2;
+   if((j.Buttons&1)!=0)return 3;if((j.Buttons&8)!=0)return 4;
+  }
+  return 0;
+ }
+ static void Contrast(byte[] pix){
+  int[] count=new int[256];foreach(byte b in pix)count[b]++;
+  int low=0,hi=255,n=0;
+  while(low<255&&(n+=count[low])<pix.Length/50)low++;
+  n=0;while(hi>0&&(n+=count[hi])<pix.Length/50)hi--;
+  if(hi-low<24)return;
+  for(int i=0;i<pix.Length;i++)pix[i]=(byte)Math.Max(0,Math.Min(255,(pix[i]-low)*235/(hi-low)+10));
+ }
+ void Animate(object o,EventArgs e){
+  long t=clock.ElapsedMilliseconds;
+  if(!active||!InGame()){chord=0;clicked=false;return;}
+  MoveDock(t);
+  if(controller&&t-lastPad>=45){
+   lastPad=t;int p=ReadPad();
+   if(p!=0&&chord==0&&!big){
+    if(p==9)SwitchToAtlas();
+    else if(p<=4)Send(new {action=padKeys[p-1]});
+    else Send(new {action=new[]{"backSection","nextSection","next","release"}[p-5]});
+   }
+   chord=p;
+  }
+  if(big){
+   bool down=(GetAsyncKeyState(1)&0x8000)!=0;
+   if(down&&!clicked&&t-lastClick>200){
+    Point m;var a=Area(Bounds,crop,true,layout);
+    if(GetCursorPos(out m)&&a.Contains(m)){
+     double dx=2.0*(m.X-a.Left)/a.Width-1,dy=2.0*(m.Y-a.Top)/a.Height-1;
+     Send(new {mapClick=true,dx=dx,dy=dy});lastClick=t;
+    }
+   }
+   clicked=down;return;
+  }
+  if(!Visible)return;
+  var dt=t-motionAt;
+  if(dt>195)return;
+  double u=Math.Min(1,dt/136.0);
+  if(turn.HasValue){
+   rendered=initialTurn+(((turn.Value-initialTurn)%360+540)%360-180)*u*(2-u);
+   if(layers[2]!=null&&layers[2].Visible)layers[2].Invalidate();
+   Invalidate(new Rectangle(Width/2-110,(int)(Height*.18)-36,220,108));
+  }
+  if(previous!=null&&radar!=null){
+   Invalidate(RadarBox());
+   if(u>=1){previous.Dispose();previous=null;}
+  }
+ }
+ Rectangle RadarBox(){
+  int size=Math.Max(132,Math.Min(700,Math.Min(Height-82,Height*Math.Min(60,Math.Max(18,dock[2]))/100)));
+  int x=(Width-size)*dock[0]/100,y=Math.Max(0,Height-size-70)*dock[1]/100;
+  return new Rectangle(x,y,size,size);
+ }
+ void PaintRadar(Graphics g,Rectangle dest){
+  double dt=clock.ElapsedMilliseconds-motionAt;
+  if(previous==null||dt>=136){g.DrawImage(radar,dest);return;}
+  g.DrawImage(previous,dest);
+  using(var attr=new ImageAttributes()){
+   var m=new ColorMatrix();m.Matrix33=Math.Min(1f,(float)dt/136);
+   attr.SetColorMatrix(m);
+   g.DrawImage(radar,dest,0,0,radar.Width,radar.Height,GraphicsUnit.Pixel,attr);
+  }
+ }
+
  Bitmap radar,photo;double[][] route;
  string layout="custom";bool automatic;double? turn;int distance;
  readonly System.Windows.Forms.Timer pulse=new System.Windows.Forms.Timer{Interval=140};
  readonly Stopwatch clock=Stopwatch.StartNew();
  long lastInput,lastDraw,lastShot;int seq;bool waiting=false,big=false,active=false,alarm=false;
  string[] keys;double[] crop;IntPtr game=IntPtr.Zero;
- static readonly string[] actions={"mark","undo","radar","photo","map","next","stop"};
+ static readonly string[] actions={"mark","undo","radar","photo","map","next","stop","floor","detour","backSection","nextSection","pauseRoute","focus","enlarge","reduce","lockFloor","release","leave","hud","swap","diagnosis","guideNext","layoutEdit"};
+ bool demo,booting;
+ [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
  AtlasLive(){
   Text="Atlas LIVE";ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;
   BackColor=Color.Magenta;TransparencyKey=Color.Magenta;DoubleBuffered=true;TopMost=true;
   Bounds=new Rectangle(-5000,-5000,2,2);
-  Shown+=delegate{Hide();pulse.Tick+=Tick;pulse.Start();
-   var reader=new Thread(Read){IsBackground=true};reader.Start();Send(new {ready=true});};
-  FormClosing+=delegate{Unbind();pulse.Stop();if(radar!=null)radar.Dispose();if(photo!=null)photo.Dispose();};
+  Shown+=delegate{if(demo)return;Hide();pulse.Tick+=Tick;pulse.Start();motion.Tick+=Animate;motion.Start();
+   var reader=new Thread(Read){IsBackground=true};reader.Start();Send(new {ready=true,mode="radar13"});};
+  FormClosing+=delegate{Unbind();pulse.Stop();motion.Stop();if(radar!=null)radar.Dispose();if(previous!=null)previous.Dispose();if(photo!=null)photo.Dispose();
+   if(tray!=null){tray.Visible=false;tray.Dispose();}if(menu!=null)menu.Dispose();if(compassIcon!=null)compassIcon.Dispose();};
  }
  void Read(){
   try{var input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8);
@@ -93,35 +294,44 @@ internal sealed class AtlasLive:Form {
   lastInput=clock.ElapsedMilliseconds;
   if(c.kind=="stop"){Close();return;}
   if(c.kind=="start"){
-   if(c.keys==null||c.keys.Length!=actions.Length||c.crop==null||c.crop.Length!=3){Close();return;}
-   keys=c.keys;crop=c.crop;layout=c.layout;automatic=c.autoMap;loot=c.loot;return;
+   if(c.keys==null||(c.keys.Length!=actions.Length&&c.keys.Length!=7)||c.crop==null||c.crop.Length!=3){Close();return;}
+   controller=c.controller;hdr=c.hdr;
+   if(c.padKeys!=null&&c.padKeys.Length==4)padKeys=c.padKeys;
+   discreet14=c.discreet;if(c.discreet&&!SetWindowDisplayAffinity(Handle,17))Send(new {captureFailed=true});
+   try{StartTray();}catch{Send(new {trayFailed=true});}
+   if(c.wheel)wheel=RegisterRawInputDevices(new RawDevice[]{new RawDevice{page=1,usage=2,flags=0x100,target=Handle}},1,(uint)Marshal.SizeOf(typeof(RawDevice)));keys=c.keys;crop=c.crop;layout=c.layout;automatic=c.autoMap;loot=c.loot;return;
   }
   if(c.kind=="draw"&&c.map==big&&active&&c.seq==seq){
-   waiting=false;lastDraw=lastInput;
-   if(radar!=null)radar.Dispose();radar=Decode(c.radar);
+   waiting=false;booting=false;lastDraw=lastInput;
+   pieces=c.pieces!=null&&c.pieces.Length==16?c.pieces:null;
+   if(!adjusting&&c.dock!=null&&c.dock.Length==3)dock=c.dock;
+   if(previous!=null)previous.Dispose();previous=radar;radar=Decode(c.radar);
+   initialTurn=turn.HasValue?rendered:(c.turn??0);motionAt=clock.ElapsedMilliseconds;
    if(photo!=null)photo.Dispose();photo=Decode(c.photo);
    route=c.route;hud=c.hud;turn=c.turn;distance=c.range;ShowFrame();
   }
  }
+ bool HasContent(){return big?(route!=null&&route.Length>0)||!String.IsNullOrEmpty(hud):radar!=null||photo!=null||turn.HasValue||!String.IsNullOrWhiteSpace(hud);}
  void ShowFrame(){
-  if(!active||!InGame()||(!big&&radar==null&&photo==null&&!turn.HasValue)||(big&&(route==null||route.Length==0))){Hide();return;}
-  if(!Visible)Show();Invalidate();
+  if(!active||!InGame()||!HasContent()){Hide();return;}
+  if(!Visible){Show();SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);Send(new {overlay=true});}
+  DrawLayers();Invalidate();
  }
  void Unbind(){for(int i=0;i<actions.Length;i++)UnregisterHotKey(Handle,310+i);}
  void Bind(){
   var bad=new List<string>();
-  for(int i=0;i<keys.Length;i++){
-   string[] p=keys[i].Split('+');if(p.Length!=2||p[1].Length!=1)continue;
-   uint mods=p[0]=="Ctrl"?2u:p[0]=="Shift"?4u:1u;
-   if(!RegisterHotKey(Handle,310+i,mods|0x4000,(uint)p[1][0]))bad.Add(keys[i]);
-  }
+  for(int i=0;i<keys.Length;i++)RegisterBinding(i,bad);
   Send(new {conflict=bad});
  }
  bool InGame(){return game!=IntPtr.Zero&&game==GetForegroundWindow();}
  protected override void WndProc(ref Message m){
+  if(m.Msg==0xff)ZoomWheel(m.LParam);
+  if(m.Msg==0x312&&m.WParam.ToInt32()==329&&atlas!=IntPtr.Zero&&atlas==GetForegroundWindow()&&GameWindow(previousGame)){SetForegroundWindow(previousGame);return;}
   if(m.Msg==0x312&&active&&InGame()){
    int i=m.WParam.ToInt32()-310;
    if(i>=0&&i<actions.Length){
+    if(actions[i]=="swap"){SwitchToAtlas();return;}
+    if(actions[i]=="layoutEdit"){if(adjusting)CompleteDock(false);else if(!big){original=(int[])dock.Clone();adjusting=true;Invalidate();}return;}
     if(actions[i]=="map"){manualMap=true;positives=negatives=0;SetMap(!big);return;}
     Send(new {action=actions[i],map=big});if(actions[i]=="stop")Close();
    }
@@ -365,24 +575,149 @@ internal sealed class AtlasLive:Form {
    }));}catch{}
   });
  }
+ // Circle detection on a small left corner, independent of pixel density.
+ static Rectangle LocateCircle(Bitmap thumb){
+  int w=thumb.Width,h=thumb.Height;
+  var pixels=new int[w*h];
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=Light(thumb.GetPixel(x,y));
+  var offsets=new int[32,3];int best=0;Rectangle winner=Rectangle.Empty;
+  for(int r=36;r<=63;r++){
+   for(int k=0;k<32;k++){
+    double a=k*Math.PI/16;
+    for(int q=0;q<3;q++){int radius=r+(q-1)*2;offsets[k,q]=(int)Math.Round(radius*Math.Cos(a))+w*(int)Math.Round(radius*Math.Sin(a));}
+   }
+   for(int y=Math.Max(43,r+3);y<Math.Min(h-r-3,93);y+=2)
+   for(int x=Math.Max(60,r+3);x<Math.Min(w-r-3,175);x+=2){
+    int score=0,baseAt=y*w+x,quadrants=0,hits=0;
+    for(int k=0;k<32;k++){
+     int p=pixels[baseAt+offsets[k,0]],q=pixels[baseAt+offsets[k,1]],t=pixels[baseAt+offsets[k,2]];
+     int strength=Math.Max(Math.Abs(p-t),Math.Min(Math.Abs(q-p),Math.Abs(q-t)));
+     if(strength>=46){score+=Math.Min(110,strength);hits++;}
+     if(k%8==7){if(hits>=4)quadrants++;hits=0;}
+    }
+    if(quadrants==4&&score>best&&score>=1700){best=score;winner=new Rectangle(x-r,y-r,r*2,r*2);}
+   }
+  }
+  return winner;
+ }
+ long nextCal;Size lastSize;Rectangle lockCrop,lastGuess;int repeats,misses;
+ Rectangle FindMini(Rectangle win,long now){
+  if(lastSize!=win.Size){lastSize=win.Size;lockCrop=lastGuess=Rectangle.Empty;repeats=misses=0;nextCal=0;}
+  if(now>=nextCal&&InGame()){
+   nextCal=now+(lockCrop.IsEmpty?1200:7000);
+   double k=Math.Min(win.Width/1920.0,win.Height/1080.0)*2;
+   var region=new Rectangle(win.X,win.Y,(int)Math.Round(244*k),(int)Math.Round(160*k));
+   Rectangle guess=Rectangle.Empty;
+   try{
+    using(var bitmap=new Bitmap(region.Width,region.Height))using(var thumb=new Bitmap(244,160)){
+     using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(region.Location,Point.Empty,region.Size);
+     if(InGame()){
+      using(var g=Graphics.FromImage(thumb)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(bitmap,0,0,244,160);}
+      guess=LocateCircle(thumb);
+     }
+    }
+   }catch{}
+   if(!guess.IsEmpty){
+    repeats=(!lastGuess.IsEmpty&&Math.Abs(guess.Left-lastGuess.Left)<=5&&Math.Abs(guess.Top-lastGuess.Top)<=5&&Math.Abs(guess.Width-lastGuess.Width)<=6)?repeats+1:1;
+    lastGuess=guess;misses=0;
+    if(repeats>=2)lockCrop=new Rectangle((int)Math.Round(guess.X*k),(int)Math.Round(guess.Y*k),(int)Math.Round(guess.Width*k),(int)Math.Round(guess.Width*k));
+    else nextCal=now+1200;
+   }else{repeats=0;if(++misses>=3)lockCrop=Rectangle.Empty;}
+   Send(new {calibrated=!lockCrop.IsEmpty,screenW=win.Width,screenH=win.Height,mx=lockCrop.X,my=lockCrop.Y,diameter=lockCrop.Width});
+  }
+  if(lockCrop.IsEmpty)return Area(win,crop,false,controller?"gamepad":"desktop");
+  return new Rectangle(win.Left+lockCrop.Left,win.Top+lockCrop.Top,lockCrop.Width,lockCrop.Height);
+ }
+ static int CheckCircle(){
+  using(var b=new Bitmap(244,160))using(var g=Graphics.FromImage(b)){
+   g.Clear(Color.Gray);if(!LocateCircle(b).IsEmpty)return 35;
+   foreach(var r in new[]{new Rectangle(30,8,108,108),new Rectangle(59,22,92,92),new Rectangle(67,9,108,108)}){
+    g.Clear(Color.FromArgb(70,80,85));g.FillEllipse(Brushes.ForestGreen,r);using(var p=new Pen(Color.Ivory,3))g.DrawEllipse(p,r);
+    var a=LocateCircle(b);
+    if(a.IsEmpty||Math.Abs(a.X-r.X)>5||Math.Abs(a.Y-r.Y)>5||Math.Abs(a.Width-r.Width)>8)return 36;
+   }
+  }
+  return 0;
+ }
+ // Independent transparent, click-through windows let each layer keep its own opacity.
+ sealed class Widget:Form{
+  readonly AtlasLive owner;readonly int index;
+  public Widget(AtlasLive o,int i){
+   owner=o;index=i;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;FormBorderStyle=FormBorderStyle.None;
+   BackColor=TransparencyKey=Color.Magenta;DoubleBuffered=true;TopMost=true;
+  }
+  protected override bool ShowWithoutActivation {get{return true;}}
+  protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x080800A0;return p;}}
+  protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);owner.PaintWidget(e.Graphics,index,ClientSize);}
+ }
+ int[] pieces;bool discreet14;
+ readonly Widget[] layers=new Widget[4];
+ static Rectangle LayerBounds(Size client,int i,int[] a){
+  int w=Math.Min(client.Width,(int)Math.Round(client.Height*a[4*i+2]/100.0));
+  int h=Math.Min(client.Height,(int)Math.Round(w*(i==1?.22:i==2?.92:9.0/16)));
+  return new Rectangle((client.Width-w)*a[i*4]/100,(client.Height-h)*a[i*4+1]/100,w,h);
+ }
+ void PaintWidget(Graphics g,int index,Size box){
+  g.SmoothingMode=SmoothingMode.AntiAlias;
+  if(index==3){if(photo!=null)g.DrawImage(photo,0,0,box.Width,box.Height);return;}
+  if(index==1){
+   g.ScaleTransform(box.Width/340f,box.Height/75f);g.FillRectangle(Brushes.MidnightBlue,0,0,340,75);
+   using(var font=new Font("Segoe UI",15,FontStyle.Bold,GraphicsUnit.Pixel))
+   using(var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap}){
+    int y=4;foreach(var line in (hud??"").Split('\n')){
+     g.DrawString(line,font,y==4?Brushes.Wheat:Brushes.White,new RectangleF(9,y,322,22),fmt);y+=22;if(y>54)break;
+    }
+   }
+  }else if(index==2){
+   g.ScaleTransform(box.Width/108f,box.Height/100f);g.TranslateTransform(54,34);
+   g.FillEllipse(Brushes.MidnightBlue,-30,-30,60,60);g.DrawEllipse(Pens.Wheat,-30,-30,60,60);
+   var saved=g.Save();g.RotateTransform((float)rendered);
+   g.FillPolygon(Brushes.PaleTurquoise,new[]{new Point(0,-22),new Point(15,15),new Point(0,7),new Point(-15,15)});g.Restore(saved);
+   using(var f=new Font("Segoe UI",15,FontStyle.Bold,GraphicsUnit.Pixel)){
+    string text=distance+" j.";float span=g.MeasureString(text,f).Width;
+    g.FillRectangle(Brushes.MidnightBlue,-span/2-4,33,span+8,26);g.DrawString(text,f,Brushes.White,-span/2,36);
+   }
+  }
+ }
+ protected override void OnVisibleChanged(EventArgs e){
+  base.OnVisibleChanged(e);if(!Visible&&layers!=null)foreach(var layer in layers)if(layer!=null&&!layer.IsDisposed)layer.Hide();
+ }
+ void DrawLayers(){
+  if(!Visible)return;
+  double opacity=big||pieces==null?1:pieces[3]/100.0;if(Opacity!=opacity)Opacity=opacity;
+  for(int i=1;i<=3;i++){
+   var layer=layers[i];
+   if(big||pieces==null||(i==1?String.IsNullOrEmpty(hud):i==2?!turn.HasValue:photo==null)){if(layer!=null)layer.Hide();continue;}
+   if(layer==null){
+    layer=layers[i]=new Widget(this,i);if(discreet14&&!SetWindowDisplayAffinity(layer.Handle,17))Send(new {captureFailed=true});
+   }
+   var box=LayerBounds(ClientSize,i,pieces);box.Offset(Left,Top);
+   if(layer.Bounds!=box)layer.Bounds=box;
+   if(layer.Opacity!=pieces[i*4+3]/100.0)layer.Opacity=pieces[i*4+3]/100.0;
+   if(!layer.Visible)layer.Show(this);layer.Invalidate();
+  }
+ }
  void Tick(object sender,EventArgs args){
   long now=clock.ElapsedMilliseconds;if(now-lastInput>12000){Close();return;}
   if(keys==null)return;
-  var w=GetForegroundWindow();RECT r;var loc=new Point();
+  var w=GetForegroundWindow();if(atlas!=IntPtr.Zero&&w!=atlas){UnregisterHotKey(Handle,329);atlas=IntPtr.Zero;}RECT r;var loc=new Point();
   if((game!=w&&!GameWindow(w))||w==IntPtr.Zero||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.bottom<400||r.right<640){
-   if(active){Hide();Unbind();active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
+   if(active){CompleteDock(false);Hide();Unbind();if(w==atlas&&keys.Length>19)RegisterBinding(19,null);active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
    return;
   }
   if(game!=w||!active){
-   game=w;active=true;alarm=false;manualMap=false;positives=negatives=0;probeAt=0;Unbind();Bind();Send(new {idle=false});
+   game=w;active=true;lastDraw=0;booting=false;alarm=false;manualMap=false;positives=negatives=0;probeAt=0;Unbind();Bind();Send(new {idle=false});
   }
   var rect=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
   if(Bounds!=rect)Bounds=rect;
-  if(now-lastDraw>1800&&Visible)Hide();
+  if(lastDraw==0||now-lastDraw>2200){
+   if(!booting){booting=true;turn=null;route=null;if(radar!=null){radar.Dispose();radar=null;}if(photo!=null){photo.Dispose();photo=null;}}
+   hud=big?"Atlas LIVE · Hledám herní mapu":"Atlas LIVE · Hledám polohu";ShowFrame();
+  }
   try{ProbeMap(rect,now);}catch{automatic=false;Send(new {probeFailed=true});}
   if(waiting&&now-lastShot<6500)return;
   CheckLoot(rect,now);
-  var a=Area(rect,crop,big,layout);
+  var a=!big&&layout=="auto"?FindMini(rect,now):Area(rect,crop,big,layout);
   if(!rect.Contains(a)||a.Height<40||a.Width>2400){if(!alarm)Send(new {error="crop"});alarm=true;return;}
   try{
    using(var src=new Bitmap(a.Width,a.Height))
@@ -392,7 +727,7 @@ internal sealed class AtlasLive:Form {
     if(!InGame())return;
     using(var g=Graphics.FromImage(thumb)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(src,new Rectangle(0,0,112,112));}
     waiting=true;lastShot=now;
-    var flags=new byte[112*112];var gray=Gray(thumb,flags);
+    var flags=new byte[112*112];var gray=Gray(thumb,flags);if(hdr)Contrast(gray);
     double? cone=null;
     if(!big&&src.Width<=1024){
      if(camera==null||camera.Size!=src.Width)camera=new CameraCone(src.Width);
@@ -404,7 +739,12 @@ internal sealed class AtlasLive:Form {
  }
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-  if(big&&route!=null){
+  if(big&&(route==null||route.Length==0)&&!String.IsNullOrEmpty(hud)){
+   using(var f=new Font("Segoe UI",11,FontStyle.Bold)){
+    g.FillRectangle(Brushes.MidnightBlue,Width/2-210,Height-72,420,39);
+    g.DrawString(hud,f,Brushes.Wheat,Width/2-197,Height-64);
+   }
+  }else if(big&&route!=null){
    float unit=(float)Area(Bounds,crop,true).Width/2;PointF? prev=null;
    using(var edge=new Pen(Color.FromArgb(34,30,58),6))
    using(var line=new Pen(Color.FromArgb(255,217,124),3))
@@ -419,21 +759,29 @@ internal sealed class AtlasLive:Form {
     }
    }
   }else if(!big){
-   int size=Math.Min(360,Height/3);
+   var docked=RadarBox();int size=docked.Width;
    if(radar!=null){
-    g.DrawImage(radar,Width-size-32,Height-size-65,size,size);
-    if(!String.IsNullOrEmpty(hud)){
-     int x=Width-size-32;
+    PaintRadar(g,docked);
+    if(adjusting){
+     g.DrawRectangle(Pens.Gold,docked);
+     using(var f=new Font("Segoe UI",10,FontStyle.Bold)){
+      g.FillRectangle(Brushes.MidnightBlue,docked.X,docked.Y,docked.Width,27);
+      g.DrawString(keys[22]+" · Uložit   Esc · Zpět",f,Brushes.Wheat,docked.X+5,docked.Y+3);
+     }
+    }
+   }
+   if(pieces!=null)return;
+   if(!String.IsNullOrEmpty(hud)){
+     int x=docked.Left;
      using(var back=new SolidBrush(Color.FromArgb(25,27,51)))
      using(var font=new Font("Segoe UI",size<230?8:10,FontStyle.Bold))
      using(var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap}){
-      g.FillRectangle(back,x,Height-69,size,64);
-      int y=Height-67;
+      g.FillRectangle(back,x,docked.Bottom-2,size,64);
+      int y=docked.Bottom;
       foreach(var s in hud.Split('\n')){
-       g.DrawString(s,font,y==Height-67?Brushes.Wheat:Brushes.White,new RectangleF(x+7,y,size-12,20),fmt);y+=20;if(y>=Height-8)break;
+       g.DrawString(s,font,y==docked.Bottom?Brushes.Wheat:Brushes.White,new RectangleF(x+7,y,size-12,20),fmt);y+=20;if(y>=docked.Bottom+60)break;
       }
      }
-    }
    }
    if(turn.HasValue){
     // Separate camera-relative direction indicator. Positive angles turn clockwise.
@@ -442,18 +790,23 @@ internal sealed class AtlasLive:Form {
     using(var pen=new Pen(Color.FromArgb(235,204,147),2))
     using(var font=new Font("Segoe UI",10,FontStyle.Bold)){
      g.FillEllipse(brush,-22,-22,44,44);g.DrawEllipse(pen,-22,-22,44,44);
-     var rotate=g.Save();g.RotateTransform((float)turn.Value);
+     var rotate=g.Save();g.RotateTransform((float)rendered);
      g.FillPolygon(Brushes.PaleTurquoise,new Point[]{new Point(0,-16),new Point(11,11),new Point(0,5),new Point(-11,11)});g.Restore(rotate);
      string label=distance+" j.";float span=g.MeasureString(label,font).Width;
      g.FillRectangle(brush,-span/2-5,24,span+10,20);g.DrawString(label,font,Brushes.White,-span/2,25);
     }
     g.Restore(saved);
    }
-   if(photo!=null)g.DrawImage(photo,Width-size-32,Height-size-82-size*9/16,size,size*9/16);
+   if(photo!=null){
+    int ph=size*9/16,px=docked.Left,py=docked.Top-ph-9;
+    if(py<0){py=docked.Top;px=px>Width/2?Math.Max(0,px-size-8):Math.Min(Width-size,px+size+8);}
+    g.DrawImage(photo,px,py,size,ph);
+   }
   }
  }
  // Windows OCR works locally. No screenshots are stored.
- static string Recognize(Bitmap b){
+ sealed class Word{public string t;public int x,y,w,h;}
+ static string Recognize(Bitmap b,List<Word> words=null){
   var o=Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"))??Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages();
   if(o==null)throw new InvalidOperationException();
   using(var stream=new MemoryStream()){
@@ -463,7 +816,13 @@ internal sealed class AtlasLive:Form {
     using(var pix=System.WindowsRuntimeSystemExtensions.AsTask(dec.GetSoftwareBitmapAsync(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,Windows.Graphics.Imaging.BitmapAlphaMode.Ignore)).Result){
      var result=System.WindowsRuntimeSystemExtensions.AsTask(o.RecognizeAsync(pix)).Result;
      var lines=new List<string>();
-     foreach(var line in result.Lines)lines.Add(line.Text);
+     foreach(var line in result.Lines){
+      lines.Add(line.Text);
+      if(words!=null)foreach(var word in line.Words){
+       var a=word.BoundingRect;
+       if(words.Count<800)words.Add(new Word{t=word.Text,x=(int)a.X,y=(int)a.Y,w=(int)a.Width,h=(int)a.Height});
+      }
+     }
      return String.Join("\n",lines);
     }
    }
@@ -479,7 +838,241 @@ internal sealed class AtlasLive:Form {
    }
   }catch{Send(new {error="OCR"});return 4;}
  }
+ // Only the matching foreground game can be paged, and only after the client validates
+ // each row. Re-check the exact table and circular next control immediately before input.
+ [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+ [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")] static extern uint SendInput(uint count,MouseInput[] inputs,int size);
+ [StructLayout(LayoutKind.Sequential)] struct MouseInput{public uint type;public int x,y;public uint data,flags,time;public IntPtr extra;}
+ static int Light(Color c){return (c.R*3+c.G*6+c.B)/10;}
+ static Point NextButton(Bitmap b){
+  int w=b.Width,h=b.Height;
+  if(w<300||h<200)return Point.Empty;
+  // Look for the round dark next button on the light footer, with a bright right chevron.
+  int best=0;Point found=Point.Empty;
+  for(int y=h*72/100;y<h*977/1000;y+=Math.Max(2,h/160)){
+   int first=-1;
+   for(int x=w/2+w/32;x<w*70/100;x++){
+    if(Light(b.GetPixel(x,y))<145){if(first<0)first=x;continue;}
+    if(first<0)continue;
+    int width=x-first,cx=(x+first)/2;first=-1;
+    if(width<h*.043||width>h*.118)continue;
+    int probe=cx-width/3,up=y,down=y;
+    while(up>0&&Light(b.GetPixel(probe,up))<145&&y-up<width)up--;
+    while(down<h-1&&Light(b.GetPixel(probe,down))<145&&down-y<width)down++;
+    int cy=(up+down)/2,r=(int)Math.Round((down-up)*.66);
+    if(r<8||r>h*.065||cy+r*1.35>=h||cx+r*1.4>=w||Math.Abs(r*2-width)>width*.52)continue;
+    int ring=0,outer=0,chevron=0;
+    for(int k=0;k<16;k++){
+     double a=k*Math.PI/8;
+     if(Light(b.GetPixel(cx+(int)(r*.73*Math.Cos(a)),cy+(int)(r*.73*Math.Sin(a))))<160)ring++;
+     if(Light(b.GetPixel(cx+(int)(r*1.26*Math.Cos(a)),cy+(int)(r*1.26*Math.Sin(a))))>175)outer++;
+    }
+    if(ring<13||outer<12)continue;
+    for(int j=-4;j<=4;j++){
+     int yy=cy+(int)(r*j*.085),xx=cx+(int)(r*(.18-Math.Abs(j)*.085));
+     for(int off=-r/6;off<=r/6;off++)if(Light(b.GetPixel(xx+off,yy))>175){chevron++;break;}
+    }
+    if(chevron<6)continue;
+    if(ring+outer+chevron>best){best=ring+outer+chevron;found=new Point(cx,cy);}
+   }
+  }
+  return found;
+ }
+ static string TableSignature(Bitmap b,IntPtr game,Point origin){
+  using(var table=b.Clone(new Rectangle(b.Width/4,b.Height*31/100,b.Width/2,b.Height*39/100),PixelFormat.Format24bppRgb))
+  using(var mem=new MemoryStream())using(var hash=System.Security.Cryptography.SHA256.Create()){
+   table.Save(mem,ImageFormat.Bmp);
+   return game.ToInt64()+"_"+origin.X+"_"+origin.Y+"_"+BitConverter.ToString(hash.ComputeHash(mem.ToArray())).Replace("-","");
+  }
+ }
+ static bool NextPage(IntPtr w,Rectangle area,Bitmap current,string expected){
+  if(String.IsNullOrEmpty(expected)||expected!=TableSignature(current,w,area.Location))return false;
+  Point arrow=NextButton(current);if(arrow.IsEmpty||GetForegroundWindow()!=w||!GameWindow(w))return false;
+  Point hit=new Point(area.Left+arrow.X,area.Top+arrow.Y),old;
+  if(Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w||!GetCursorPos(out old)||!SetCursorPos(hit.X,hit.Y))return false;
+  try{
+   Thread.Sleep(65);
+   Point cursor;
+   using(var latest=new Bitmap(area.Width,area.Height)){
+    using(var g=Graphics.FromImage(latest))g.CopyFromScreen(area.Location,Point.Empty,area.Size);
+    if(expected!=TableSignature(latest,w,area.Location))return false;
+   }
+   if(!GetCursorPos(out cursor)||cursor!=hit||Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w||GetForegroundWindow()!=w)return false;
+   var pair=new[]{new MouseInput{flags=2},new MouseInput{flags=4}};
+   uint sent=SendInput(2,pair,Marshal.SizeOf(typeof(MouseInput)));
+   if(sent==1)SendInput(1,new[]{pair[1]},Marshal.SizeOf(typeof(MouseInput)));
+   return sent==2;
+  }finally{Thread.Sleep(60);Point at;if(GetCursorPos(out at)&&at==hit&&GetForegroundWindow()==w)SetCursorPos(old.X,old.Y);}
+ }
+ static void Wallet(Bitmap b){
+  // Top right counters. No guessing whether a Fate is blue or pink, the selected
+  // banner determines that in the confirmation dialog.
+  using(var strip=new Bitmap(1500,Math.Max(105,Math.Min(420,1500*b.Height/b.Width)))){
+   using(var g=Graphics.FromImage(strip)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(Point.Empty,strip.Size));}
+   var words=new List<Word>();Recognize(strip,words);
+   var nums=words.FindAll(a=>Regex.IsMatch(a.t,@"^\d{1,9}$")&&a.h>=12&&a.y+a.h/2>strip.Height*.13&&a.y+a.h/2<strip.Height*.87);
+   nums.Sort((a,c)=>a.x.CompareTo(c.x));
+   for(int i=1;i<nums.Count;i++){
+    var l=nums[i-1];var r=nums[i];
+    if(Math.Abs(l.y+l.h/2-r.y-r.h/2)>Math.Max(l.h,r.h)*.7||r.x-l.x<220||r.x-l.x>870||r.t.Length>6)continue;
+    Send(new {gems=int.Parse(l.t),fate=int.Parse(r.t)});return;
+   }
+   Send(new {waiting=true});
+  }
+ }
+ static int Check14(){
+  using(var b=new Bitmap(1400,800))using(var g=Graphics.FromImage(b)){
+   g.Clear(Color.Linen);if(!NextButton(b).IsEmpty)return 31;
+   g.FillEllipse(Brushes.MidnightBlue,798,684,64,64);
+   using(var p=new Pen(Color.White,7))g.DrawLines(p,new[]{new Point(825,705),new Point(836,716),new Point(825,727)});
+   var pt=NextButton(b);
+   if(Math.Abs(pt.X-830)>4||Math.Abs(pt.Y-716)>6)return 32;
+   var a=TableSignature(b,IntPtr.Zero,Point.Empty);g.FillRectangle(Brushes.Black,450,400,120,40);
+   if(a==TableSignature(b,IntPtr.Zero,Point.Empty))return 33;
+  }
+  using(var form=new AtlasLive())using(var bitmap=new Bitmap(330,120))using(var g=Graphics.FromImage(bitmap)){
+   var a=new[]{98,86,33,90,98,97,33,96,50,16,10,90,98,40,30,95};
+   form.hud="Atlas";form.turn=20;form.photo=new Bitmap(32,32);
+   for(int i=1;i<=3;i++){
+    var s=new Size(1920,1080);var box=LayerBounds(s,i,a);
+    if(!new Rectangle(Point.Empty,s).Contains(box))return 34;
+    var state=g.Save();form.PaintWidget(g,i,box.Size);g.Restore(state);
+   }
+   form.photo.Dispose();form.photo=null;
+  }
+  return 0;
+ }
+ static void ReadHistory(Bitmap src,IntPtr game=default(IntPtr),Point origin=default(Point)){
+  double factor=Math.Min(2.4,Math.Min(2140.0/src.Width,2100.0/src.Height));
+  int w=(int)Math.Round(src.Width*factor),h=(int)Math.Round(src.Height*factor);
+  using(var b=new Bitmap(w,h,PixelFormat.Format32bppArgb)){
+   using(var g=Graphics.FromImage(b)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(src,new Rectangle(0,0,w,h));}
+   var words=new List<Word>();Recognize(b,words);
+   if(!words.Exists(wd=>Regex.IsMatch(wd.t,@"wish\b",RegexOptions.IgnoreCase))){Send(new {waiting=true});return;}
+   // Read each date row separately. Repeated timestamps in ten-pulls often disappear from full-page OCR.
+   var lines=new List<object>();
+   foreach(var word in words){
+    if(word.x<w*.45||!Regex.IsMatch(word.t,"^20[0-9]{2}[-./]")||lines.Count>=8)continue;
+    int pad=Math.Max(8,(int)(word.h*.8));
+    var part=Rectangle.Intersect(new Rectangle(0,0,w,h),new Rectangle(0,word.y-pad,w,word.h+pad*2));
+    if(part.IsEmpty)continue;
+    using(var crop=b.Clone(part,PixelFormat.Format32bppArgb)){
+     var value=Recognize(crop).Replace("\n"," ");
+     if(!Regex.IsMatch(value,@"\d\s*:\s*\d\d\s*:\s*\d\d")){
+      var right=Rectangle.Intersect(new Rectangle(0,0,w,h),new Rectangle(Math.Max(0,word.x-9),part.Y,w,part.Height));
+      using(var tail=b.Clone(right,PixelFormat.Format32bppArgb))
+      using(var resized=new Bitmap(tail,Math.Max(1,tail.Width*3/4),Math.Max(1,tail.Height*3/4))){
+       const string pattern=@"\b(?:[01]?\d|2[0-3])\s*:\s*[0-5]\d\s*:\s*[0-5]\d\b";
+       var time=Regex.Match(Recognize(resized),pattern);
+       // Isolate the time without the repeated date. Never copy a neighbouring pull's timestamp.
+       if(!time.Success){
+        int x=Math.Max(0,word.x+word.w-2);
+        var box=Rectangle.Intersect(new Rectangle(0,0,w,h),new Rectangle(x,word.y-pad*2,word.w*2,word.h+pad*4));
+        if(box.Width>10&&box.Height>10)using(var stamp=b.Clone(box,PixelFormat.Format32bppArgb)){
+         time=Regex.Match(Recognize(stamp),pattern);
+         if(!time.Success)using(var large=new Bitmap(stamp,Math.Min(1200,stamp.Width*2),Math.Min(800,stamp.Height*2)))
+          time=Regex.Match(Recognize(large),pattern);
+        }
+       }
+       if(time.Success)value+=" "+time.Value;
+      }
+     }
+     lines.Add(new {y=word.y,text=value});
+    }
+   }
+   string next=null;
+   if(game!=IntPtr.Zero&&lines.Count>0&&GetForegroundWindow()==game&&!NextButton(src).IsEmpty)next=TableSignature(src,game,origin);
+   Send(new {width=w,height=h,words=words,lines=lines,next=next});
+  }
+ }
+ static int ReadWish(string mode){
+  try{
+   if(mode=="--wish-window"||mode=="--wish-next"||mode=="--wallet"){
+    var expected=mode=="--wish-next"?Console.ReadLine():null;
+    if(Down(27)){Send(new {cancelled=true});return 0;}
+    SetProcessDPIAware();
+    IntPtr w=GetForegroundWindow();RECT r;var loc=new Point();
+    if(!GameWindow(w)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true});return 0;}
+    int width=Math.Min(r.right,(int)(r.bottom*1.82));
+    // Read only the central table area of the game chosen by the user. Exclude the UID and outer desktop.
+    var a=new Rectangle(loc.X+(r.right-width)/2+width/18,loc.Y+r.bottom/9,width*8/9,r.bottom*7/9);
+    if(mode=="--wallet")a=new Rectangle(loc.X+r.right-width*34/100,loc.Y,width*33/100,Math.Max(40,r.bottom/10));
+    if(!SystemInformation.VirtualScreen.Contains(a)||GetForegroundWindow()!=w){Send(new {waiting=true});return 0;}
+    using(var b=new Bitmap(a.Width,a.Height)){
+     using(var g=Graphics.FromImage(b))g.CopyFromScreen(a.Location,Point.Empty,a.Size,CopyPixelOperation.SourceCopy);
+     if(GetForegroundWindow()!=w){Send(new {waiting=true});return 0;}
+     if(mode=="--wallet")Wallet(b);
+     else if(mode=="--wish-next")Send(new {advanced=NextPage(w,a,b,expected)});
+     else ReadHistory(b,w,a.Location);
+    }
+   }else if(mode=="--wallet-sample"){
+    using(var b=new Bitmap(680,108))using(var g=Graphics.FromImage(b))using(var f=new Font("Segoe UI",30,FontStyle.Bold,GraphicsUnit.Pixel)){
+     g.Clear(Color.FromArgb(30,34,56));g.DrawString("12530",f,Brushes.White,150,30);g.DrawString("27",f,Brushes.White,410,30);
+     Wallet(b);
+    }
+   }else if(mode=="--wish-sample"){
+    using(var b=new Bitmap(1500,790))using(var g=Graphics.FromImage(b))using(var f=new Font("Segoe UI",22,FontStyle.Bold,GraphicsUnit.Pixel)){
+     g.Clear(Color.FromArgb(247,243,235));
+     var names=new[]{"Slingshot","Debate Club","Debate Club","Fischl (4-Star)","Eula (5-Star)"};
+     for(int i=-1;i<5;i++){
+      int y=125+i*90;
+      g.DrawString(i<0?"Item Type":i<3?"Weapon":"Character",f,Brushes.DimGray,40,y);
+      g.DrawString(i<0?"Item Name":names[i],f,i==3?Brushes.DarkOrchid:i==4?Brushes.DarkGoldenrod:Brushes.DimGray,300,y);
+      g.DrawString(i<0?"Wish Type":"Character Event Wish",f,Brushes.DimGray,680,y);
+      g.DrawString(i<0?"Time Received":"2026-10-28 15:23:1"+(i<3?"7":"6"),f,Brushes.DimGray,1080,y);
+     }
+     ReadHistory(b);
+    }
+   }else{
+    var data=Console.ReadLine();if(data==null||data.Length>460000)return 2;
+    using(var ms=new MemoryStream(Convert.FromBase64String(data)))using(var b=new Bitmap(ms)){
+     if(b.Width<250||b.Height<160||b.Width>2200||b.Height>2200)return 3;
+     if(mode=="--wallet-image"){
+      int span=Math.Min(b.Width,(int)(b.Height*1.82));
+      var area=b.Width>b.Height*3?new Rectangle(0,0,b.Width,b.Height):new Rectangle(b.Width-span*34/100,0,span*33/100,b.Height/10);
+      using(var band=b.Clone(area,PixelFormat.Format32bppArgb))Wallet(band);
+     }else ReadHistory(b);
+    }
+   }
+   return 0;
+  }catch{Send(new {error="OCR"});return 4;}
+ }
+ static int TestOverlay(bool display){
+  SetProcessDPIAware();Application.EnableVisualStyles();
+  using(var form=new AtlasLive()){
+   form.demo=true;form.Bounds=new Rectangle(0,0,800,540);
+   form.hud="Teyvat Atlas · Test překrytí\nRadar a navigace jsou aktivní";
+   form.dock=new int[]{50,50,53};
+   if(!form.HasContent())return 21;
+   using(var sample=new Bitmap(800,540))using(var g=Graphics.FromImage(sample)){
+    form.OnPaint(new PaintEventArgs(g,form.ClientRectangle));
+    var at=form.RadarBox();
+    if(sample.GetPixel(at.X+1,at.Bottom+3).A==0)return 22;
+   }
+   form.radar=new Bitmap(336,336);
+   using(var g=Graphics.FromImage(form.radar))using(var f=new Font("Segoe UI",21,FontStyle.Bold)){
+    g.Clear(Color.FromArgb(21,27,51));g.SmoothingMode=SmoothingMode.AntiAlias;
+    for(int r=36;r<=144;r+=36)g.DrawEllipse(Pens.CadetBlue,168-r,168-r,r*2,r*2);
+    g.DrawLine(Pens.Wheat,168,24,168,312);g.DrawLine(Pens.Wheat,24,168,312,168);
+    g.FillPolygon(Brushes.PaleTurquoise,new[]{new Point(168,117),new Point(194,204),new Point(168,188),new Point(142,204)});
+    g.DrawString("LIVE",f,Brushes.Wheat,132,54);
+   }
+   if(display){
+    var screen=Screen.FromPoint(Cursor.Position).WorkingArea;
+    form.Bounds=new Rectangle(screen.Right-365,screen.Bottom-440,360,430);
+    var timer=new System.Windows.Forms.Timer{Interval=4200};
+    timer.Tick+=delegate{timer.Stop();form.Close();};
+    form.Shown+=delegate{timer.Start();};
+    Application.Run(form);timer.Dispose();
+   }
+   Send(new {ok=true,mode="overlay131"});return 0;
+  }
+ }
  [STAThread] static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--check14"){int code=Check14();if(code==0)code=CheckCircle();Send(new {mode="atlas140",code=code});return code;}
+  if(args.Length==1&&(args[0]=="--wallet"||args[0]=="--wallet-image"||args[0]=="--wallet-sample"||args[0]=="--wish-next"||args[0]=="--wish-window"||args[0]=="--wish-image"||args[0]=="--wish-sample"))return ReadWish(args[0]);
+  if(args.Length==1&&(args[0]=="--overlay-check"||args[0]=="--overlay-demo"))return TestOverlay(args[0]=="--overlay-demo");
   if(args.Length==1&&args[0]=="--ocr")return ReadOCR();
   if(args.Length==1&&args[0]=="--ocr-test"){
    using(var b=new Bitmap(700,96))using(var g=Graphics.FromImage(b))using(var font=new Font("Arial",32,FontStyle.Bold)){
@@ -524,7 +1117,9 @@ internal sealed class AtlasLive:Form {
      }
     }
    }
-   Send(new {ok=true});return 0;
+   var hdrTest=new byte[112*112];for(int i=0;i<hdrTest.Length;i++)hdrTest[i]=(byte)(80+i%80);
+   Contrast(hdrTest);if(hdrTest[0]>20||hdrTest[79]<230||actions.Length!=23)return 13;
+   Send(new {ok=true,mode="radar13"});return 0;
   }
   if(args.Length!=1||args[0]!="--live")return 1;
   SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new AtlasLive());return 0;

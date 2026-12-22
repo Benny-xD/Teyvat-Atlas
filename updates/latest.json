@@ -1,13 +1,13 @@
 {
-  "version": "0.12.1",
-  "size": 11663351,
-  "sha256": "062eca565954059a71fb3fbada38add44c85f0126986cd55159cd76aed7bfe12",
+  "version": "0.14.0",
+  "size": 11786727,
+  "sha256": "2fcc8fc7aa72fb22a051906ec1a4b311fcdfebb3ef022267bde11d00712dd905",
   "notes": [
-    "12 nových světových bossů včetně Chimeric Shellspinnera a Chimeric Winged Lion. Hledej podle postavy, regionu nebo odměny.",
-    "Materiály pro 23 postav jsou propojené s bossy, mapou a plánovačem. U Danicy vede Damaged Flint přímo na Shellspinnera.",
-    "Domů nabízí volitelné widgety, motivy a mini režim. Nové nástroje najdeš přes Ctrl + K.",
-    "Plánování buildu, alchymie, farmicí trasy a týdenní rozvrh. Optimalizace artefaktů pro tým a přehled změn účtu.",
-    "Pro volitelný Kompas LIVE 2.0 a skenování obrazovky ve Windows spusť jednou nový instalátor. Rozpoznávání je experimentální, výsledky před uložením zkontroluj."
+    "Přání umějí z anglické historie ve hře číst vybraný banner a automaticky přecházet na další rozpoznanou stránku. Po kontrole potvrď uložení do svého profilu.",
+    "Sken zásob přečte Primogemy a počet Fate ze hry nebo ze snímku. Zkontroluj typ přání a čísla.",
+    "Statistiky ukazují průměrné pity a bilanci 50/50 podle označených výsledků. Simulátor odhaduje šanci na zvolenou postavu do konce banneru.",
+    "V LIVE → Překrytí nastav polohu, velikost a krytí radaru, navigace, šipky a fotografie. Automatická kalibrace hledá minimapu i po změně rozlišení.",
+    "Aktualizace obsahuje součást Atlas LIVE pro Windows. Při čtení historie ukonči navigaci LIVE. Pokud Atlas nerozpozná šipku, zkontroluj poslední stránku nebo pokračuj ručně."
   ],
   "channel": "stable"
 }

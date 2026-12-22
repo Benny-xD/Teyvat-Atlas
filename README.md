@@ -2,6 +2,13 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## Přání a LIVE ve verzi 0.14.0
+
+- V **Přání** vyber typ banneru. Nech ve hře otevřenou první stránku anglické historie **Wish → History** v okně bez okrajů. Zastav navigaci LIVE. V Atlasu zvol **Načíst ze hry → Načíst automaticky** a vrať se do hry. Atlas rozpoznává text lokálně a kliká na šipku další stránky vybraného banneru. Nech myš v klidu. Přepnutím z okna hry nebo podržením Esc čtení přerušíš. Pro další typ banneru postup zopakuj.
+- Před uložením zkontroluj UID, banner, poslední stránku, počet řádků a čas. Při nejasném výsledku můžeš přepnout na ruční listování nebo načíst snímky. Samotné UID historii nedoplní. Pokud označíš v **Statistikách** výsledky 50/50, Atlas spočítá bilanci bez záruk a neznámých výsledků.
+- **Sken zásob** rozpoznává počty Primogemů a Fate vpravo nahoře na obrazovce Wish. Druh Fate určíš podle banneru. Zkontroluj obě hodnoty. **Simulátor banneru** porovnává šanci dnes a v poslední den banneru při zadaném příjmu. Jde o odhad s modelovaným soft pity. Není to předpověď jednotlivých přání.
+- Přes **LIVE → Překrytí** přetáhni radar, text, šipku nebo fotografii a nastav velikost i krytí. Viditelnost zapínáš v **Navigaci**. V **Ovládání** vyber automatickou kalibraci. Když se nepodaří najít kruh minimapy, Atlas použije výchozí polohu. Vlastní výřez zůstává k dispozici.
+
 ## První instalace
 
 1. Stáhni soubor **Teyvat-Atlas-Setup.exe** a spusť ho ve Windows. Obsahuje Atlas, grafiku a vlastní Node.js. Žádné dřívější vydání nepotřebuješ.
