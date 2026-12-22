@@ -1,11 +1,11 @@
 {
-  "version": "0.7.1",
-  "size": 208607,
-  "sha256": "43040222884c096d72b763c9438419fb339906470dacb957bad4637b0a0044b2",
+  "version": "0.7.2",
+  "size": 221446,
+  "sha256": "156eaf61b29c2e578b71d75458acdfae8cebf3adda9dc93dc03d9b3b2b7be4a8",
   "notes": [
-    "Zbraně mají samostatné ilustrace a přepínání mezi doporučenou a nasazenou zbraní.",
-    "Ve spodní liště najdeš verzi, novinky, stav a automatickou kontrolu aktualizací.",
-    "Opraven první import z HoYoLABu. Pro nové přihlašovací okno jednou ukonči Atlas u hodin a nainstaluj aktuální Teyvat-Atlas-Setup.exe z GitHubu."
+    "Týmy, domény a bossové nově zohledňují úroveň postav, AR, dostupnou výbavu a souhru týmu.",
+    "Na domovské stránce najdeš rychlý náhled sestavy. V Týmech můžeš přepnout mezi profilem a katalogem, doplnit AR a zjistit, proč Atlas vybral konkrétní postavy.",
+    "Ruční výběr a uložené sestavy zůstávají zachované."
   ],
   "channel": "stable"
 }
