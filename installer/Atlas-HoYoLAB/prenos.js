@@ -1,7 +1,7 @@
 'use strict';
 // Runs once in an isolated world in the user's own HoYoLAB tab.
 // No credentials are read, stored, or sent to the Atlas. Only the browser handles sign-in.
-async function readChronicle(uid,server){
+async function readChronicle(uid,server,automatic=false){
  if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/app/community-game-records-sea/'))return {error:'Otevři Genshin Impact v Battle Chronicle.'};
  const pageText=document.body.innerText;
  const visibleUid=pageText.match(/\bUID\s*[:：]?\s*([1-9]\d{8,9})\b/i)?.[1];
@@ -28,6 +28,11 @@ async function readChronicle(uid,server){
  const [info,heroes,note]=await Promise.allSettled([read('index?role_id='+uid+'&server='+server),read('character/list',{role_id:uid,server,sort_type:1}),read('dailyNote?role_id='+uid+'&server='+server)]);
  const profile=info.value||{},role=profile.role||{};
  for(const v of [profile.role_id,role.game_uid,role.uid,heroes.value?.role_id])if(v&&String(v)!==uid)return {error:'HoYoLAB vrátil jiné UID. Nic se neuložilo.'};
+ // Only commit a background result for a verified role in an existing session.
+ if(automatic){
+  const ids=[visibleUid,profile.role_id,role.game_uid,role.uid,heroes.value?.role_id,note.value?.role_id].filter(Boolean);
+  if(!ids.length||ids.some(id=>String(id)!==uid)||(!note.value&&!heroes.value?.list?.length))return {error:'Ověř přihlášení a UID v HoYoLABu.'}
+ }
  const full=Array.isArray(heroes.value?.list)&&heroes.value.list.length>0;
  const source=full?heroes.value.list:profile.avatars;
  const detail=new Map();

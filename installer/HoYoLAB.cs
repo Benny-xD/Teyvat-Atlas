@@ -16,7 +16,15 @@ internal sealed class ChronicleWindow : Form {
     readonly Timer limit=new Timer(){Interval=55000};
     string transaction=null;
     bool complete=false;
-    static bool smoke;
+    static bool smoke,refresh;
+    readonly Timer deadline=new Timer(){Interval=82000};
+    protected override bool ShowWithoutActivation { get {return refresh||smoke;} }
+    void StopRefresh(){
+        if(complete)return;
+        complete=true;transaction=null;
+        Output("{\"error\":\"Obnov přihlášení v HoYoLABu a ověř vybrané UID.\"}");
+        BeginInvoke(new Action(Close));
+    }
     void FinishSmoke(bool ok){
         if(complete)return;
         complete=true;
@@ -46,6 +54,7 @@ internal sealed class ChronicleWindow : Form {
         stream.Write(data,0,data.Length);stream.Flush();
     }
     void ResetCall(string text){
+        if(refresh){StopRefresh();return;}
         limit.Stop();transaction=null;hint.Text=text;connect.Enabled=web.CoreWebView2!=null&&IsRecord(web.CoreWebView2.Source);
     }
     async void Read(object sender,EventArgs args){
@@ -56,7 +65,7 @@ internal sealed class ChronicleWindow : Form {
         connect.Enabled=false;hint.Text="Načítám postavy, výbavu, Resin a dostupné zásoby…";limit.Start();
         transaction=Guid.NewGuid().ToString("N");
         string script="(async()=>{if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/app/community-game-records-sea/'))return;\n"+ReadSource()+
-            "\nconst data=await readChronicle('"+uid+"','');window.chrome.webview.postMessage('"+transaction+"'+JSON.stringify(data))})().catch(()=>{});";
+            "\nconst data=await readChronicle('"+uid+"','',"+(refresh?"true":"false")+");window.chrome.webview.postMessage('"+transaction+"'+JSON.stringify(data))})().catch(()=>{});";
         try{await core.ExecuteScriptAsync(script);}catch{ResetCall("Načtení se přerušilo. Otevři přehled a zkus to znovu.");}
     }
     void Received(object sender,CoreWebView2WebMessageReceivedEventArgs e){
@@ -73,6 +82,7 @@ internal sealed class ChronicleWindow : Form {
     }
     async void Start(object sender,EventArgs e){
         try{
+            if(refresh){deadline.Tick+=(s,ev)=>StopRefresh();deadline.Start();limit.Interval=63000;}
             if(smoke){limit.Interval=40000;limit.Tick+=(s,ev)=>FinishSmoke(false);limit.Start();}
             web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=smoke?Path.Combine(Path.GetTempPath(),"AtlasView-"+Guid.NewGuid().ToString("N")):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TeyvatAtlas","HoYoLAB")};
             await web.EnsureCoreWebView2Async();
@@ -81,8 +91,8 @@ internal sealed class ChronicleWindow : Form {
             core.Settings.IsWebMessageEnabled=true;
             core.PermissionRequested+=(s,a)=>a.State=CoreWebView2PermissionState.Deny;
             core.DownloadStarting+=(s,a)=>a.Cancel=true;
-            core.NewWindowRequested+=(s,a)=>{a.Handled=true;if(Allowed(a.Uri))core.Navigate(a.Uri);};
-            core.NavigationStarting+=(s,a)=>{if(smoke){a.Cancel=!Allowed(a.Uri);return;}a.Cancel=!Allowed(a.Uri);if(!a.Cancel){limit.Stop();transaction=null;connect.Enabled=false;}};
+            core.NewWindowRequested+=(s,a)=>{a.Handled=true;if(!refresh&&Allowed(a.Uri))core.Navigate(a.Uri);};
+            core.NavigationStarting+=(s,a)=>{if(smoke){a.Cancel=!Allowed(a.Uri);return;}a.Cancel=!Allowed(a.Uri);if(refresh&&(!IsRecord(a.Uri)||a.Cancel)){a.Cancel=true;StopRefresh();return;}if(!a.Cancel){limit.Stop();transaction=null;connect.Enabled=false;}};
             core.NavigationCompleted+=async(s,a)=>{
                 if(smoke){
                     if(!a.IsSuccess||!IsRecord(core.Source)){FinishSmoke(false);return;}
@@ -90,6 +100,21 @@ internal sealed class ChronicleWindow : Form {
                         var check=await core.ExecuteScriptAsync("(()=>{"+ReadSource()+"\n return typeof readChronicle==='function'&&location.origin==='https://act.hoyolab.com' && document.body!=null})()");
                         FinishSmoke(check=="true");
                     }catch{FinishSmoke(false);}
+                    return;
+                }
+                if(refresh){
+                    if(!a.IsSuccess||!IsRecord(core.Source)){StopRefresh();return;}
+                    // Wait for the account overview, never prompt or automate sign-in.
+                    try{
+                        for(int i=0;i<16&&!complete;i++){
+                            if(!IsRecord(core.Source))break;
+                            var ready=await core.ExecuteScriptAsync(@"!!document.body&&/\bUID\s*[:：]?\s*[1-9]\d{8,9}\b/i.test(document.body.innerText)");
+                            if(ready=="true")break;
+                            await System.Threading.Tasks.Task.Delay(500);
+                        }
+                        if(!complete&&IsRecord(core.Source))Read(this,EventArgs.Empty);
+                        else StopRefresh();
+                    }catch{StopRefresh();}
                     return;
                 }
                 connect.Enabled=a.IsSuccess&&IsRecord(core.Source);
@@ -101,6 +126,7 @@ internal sealed class ChronicleWindow : Form {
     }
     ChronicleWindow(string uid){
         Text="Teyvat Atlas  ·  HoYoLAB";MinimumSize=new Size(880,620);Size=new Size(1140,820);StartPosition=FormStartPosition.CenterScreen;
+        if(refresh||smoke){Opacity=0;ShowInTaskbar=false;}
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(25,26,52);ForeColor=Color.White;
         var panel=new Panel{Dock=DockStyle.Top,Height=94};
         var home=new Button{Text="Battle Chronicle",Location=new Point(16,12),Size=new Size(162,36),FlatStyle=FlatStyle.Flat};
@@ -111,10 +137,15 @@ internal sealed class ChronicleWindow : Form {
         hint.Text="Otevírám oficiální přehled HoYoLABu…";hint.SetBounds(16,52,824,42);hint.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
         panel.Controls.AddRange(new Control[]{home,label,role,connect,hint});web.Dock=DockStyle.Fill;Controls.Add(web);Controls.Add(panel);
         limit.Tick+=(s,e)=>ResetCall("HoYoLAB neodpověděl. Zkontroluj přihlášení a zkus znovu.");
-        Shown+=Start;FormClosed+=(s,e)=>{limit.Dispose();if(!complete)Output("{\"cancelled\":true}");};
+        Shown+=Start;FormClosed+=(s,e)=>{deadline.Dispose();limit.Dispose();if(!complete)Output("{\"cancelled\":true}");};
     }
     [STAThread] static int Main(string[] args){
+        if(args.Length==2&&args[0]=="--refresh"){
+            if(!Regex.IsMatch(args[1],@"^[1-9][0-9]{8,9}\z"))return 2;
+            refresh=true;args=new string[]{args[1]};
+        }
         if(args.Length!=1)return 2;
+        if(args[0]=="--supports-sync"){Output("atlas-hoyo-sync-1");return 0;}
         if(args[0]=="--check"){
             if(!ReadSource().Contains("return {uid,nickname")||!IsRecord(RecordUrl)||Allowed("https://example.org/")||IsRecord("https://example.org/app/community-game-records-sea/"))return 3;
             Output("{\"ok\":true}");return 0;

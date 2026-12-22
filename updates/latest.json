@@ -1,12 +1,13 @@
 {
-  "version": "0.9.1",
-  "size": 694018,
-  "sha256": "c51acfb060d2db2729d493e3a6598b9fb9e366272258f47180276da804b3e9b7",
+  "version": "0.12.1",
+  "size": 11663351,
+  "sha256": "062eca565954059a71fb3fbada38add44c85f0126986cd55159cd76aed7bfe12",
   "notes": [
-    "Rychlé nástroje na stránce Domů otevřou rotaci, souhru, Talent Helper, optimalizátor, kontrolu artefaktů, přání, kalendář i časovač Resinu.",
-    "Veřejný profil aktivního UID se obnovuje po spuštění a každých 30 minut. Čas a přepínač najdeš v Nastavení.",
-    "Spiral Abyss navrhne další komnatu podle dostupného postupu. Patra 1–4 používají jeden tým, od 5. patra jsou týmy dva. Cíl lze nastavit i ručně.",
-    "Pro soukromé zásoby a Resin dál použij import z HoYoLABu. Čtení postupu v Abyssu přímo z HoYoLABu podporuje nový instalátor."
+    "12 nových světových bossů včetně Chimeric Shellspinnera a Chimeric Winged Lion. Hledej podle postavy, regionu nebo odměny.",
+    "Materiály pro 23 postav jsou propojené s bossy, mapou a plánovačem. U Danicy vede Damaged Flint přímo na Shellspinnera.",
+    "Domů nabízí volitelné widgety, motivy a mini režim. Nové nástroje najdeš přes Ctrl + K.",
+    "Plánování buildu, alchymie, farmicí trasy a týdenní rozvrh. Optimalizace artefaktů pro tým a přehled změn účtu.",
+    "Pro volitelný Kompas LIVE 2.0 a skenování obrazovky ve Windows spusť jednou nový instalátor. Rozpoznávání je experimentální, výsledky před uložením zkontroluj."
   ],
   "channel": "stable"
 }
