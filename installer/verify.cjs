@@ -1,0 +1,16 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),index=JSON.parse(fs.readFileSync(path.join(root,'updates/latest.json'),'utf8'));
+assert.match(index.version,/^\d{1,4}\.\d{1,4}\.\d{1,4}$/);
+const f='Teyvat-Atlas-'+index.version+'.atlas';
+const file=fs.readFileSync(path.join(root,'updates',f));
+const key='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAby8pCZTcVE/fwPocxQL/72U1Ip3MOW+LkhTXU+a4dmo=\n-----END PUBLIC KEY-----\n';
+assert.equal(file.length,index.size);
+assert.equal(crypto.createHash('sha256').update(file).digest('hex'),index.sha256);
+assert(crypto.verify(null,file.subarray(64),key,file.subarray(0,64)));
+const app=JSON.parse(zlib.gunzipSync(file.subarray(64),{maxOutputLength:96000000}));
+assert.equal(app.app,'Teyvat Atlas');assert.equal(app.channel,1);assert.equal(app.version,index.version);
+assert(app.files['Atlas.html']&&app.files['server.mjs']&&app.files['vzorek.js']);
+fs.writeFileSync(path.join(__dirname,'prepared',f),file);
+fs.writeFileSync(path.join(__dirname,'prepared/version.txt'),index.version);
+const intro='**Windows 10/11 x64** · [Stáhnout instalátor](https://github.com/Benny-xD/Teyvat-Atlas/releases/download/v'+index.version+'/Teyvat-Atlas-Setup.exe)\n\n';
+fs.writeFileSync(path.join(__dirname,'notes.txt'),intro+app.notes.map(s=>'- '+s).join('\n')+'\n\nSoubor .atlas je určený pro aktualizace uvnitř aplikace. Nová instalace potřebuje jen soubor .exe. Instalátor není digitálně podepsaný pro Windows. Mapy se po spuštění stáhnou samostatně.\n');

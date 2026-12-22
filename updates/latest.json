@@ -1,11 +1,11 @@
 {
-  "version": "0.6.3",
-  "size": 193287,
-  "sha256": "cea1e660c4623deb3f70f6e404b5b903ec05db75701506412f42ae22bfc105d5",
+  "version": "0.7.0",
+  "size": 196223,
+  "sha256": "66eccbca539b9a63d19b038461d348537ad43b7f230ad7756e3ba952ae235b5b",
   "notes": [
-    "V Nastavení si vybereš, jestli má Atlas při spuštění kontrolovat GitHub, nebo jen místní vydání.",
-    "Ruční kontrola funguje i při vypnutých automatických kontrolách.",
-    "Odkaz v přehledu aktualizací otevře vydání na GitHubu."
+    "Samostatný instalátor pro Windows obsahuje aplikaci, grafiku a vlastní Node.js. Na novém počítači stačí jediný soubor.",
+    "Atlas kontroluje nové verze při otevření a každých 30 minut. Instalaci potvrdíš jedním kliknutím.",
+    "Při prvním spuštění se mapy stahují na pozadí. Ostatní záložky můžeš používat hned."
   ],
   "channel": "stable"
 }

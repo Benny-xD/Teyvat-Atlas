@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Teyvat Atlas • HoYoLAB",
+  "version": "0.6.0",
+  "description": "Na tvoje kliknutí přenese postavy a průzkum z otevřené záložky HoYoLABu do lokálního Atlasu.",
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://act.hoyolab.com/*"
+  ],
+  "background": {
+    "service_worker": "prenos.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "include_globs": [
+        "http://127.0.0.1:31763/*"
+      ],
+      "js": [
+        "atlas.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
