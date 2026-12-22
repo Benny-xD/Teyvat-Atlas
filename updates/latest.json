@@ -1,11 +1,11 @@
 {
-  "version": "0.7.3",
-  "size": 239301,
-  "sha256": "e1007f8a130f4bcf1ecddda68836398862f14801822509735fffe978ea227cc4",
+  "version": "0.7.4",
+  "size": 260149,
+  "sha256": "4d70e4840f5e76cdf49ca040f6d22a6b4043ee25394bc08c7f5ae1eda7ab42ec",
   "notes": [
-    "Týmy mají nové herní ilustrace a u nasazených zbraní se doplní názvy včetně Prototype Rancour.",
-    "Inventář odlišuje potvrzenou nulu, minimum a neznámý počet. Zobrazí výbavu a načte i volné kusy ze souboru GOOD.",
-    "Pro načtení Original Resin a dostupných zásob z HoYoLABu nainstaluj také nový instalátor 0.7.3 nebo aktualizuj doplněk. Samotné UID tyto údaje neposkytuje."
+    "Domény nově zahrnují Thorny Crown of the Mountain Wind a dalších 12 míst. U dvou domén v Liyue jsou opravené odkazy do mapy.",
+    "V Artefaktech najdeš katalog 65 sad a 309 kusů. Vyhledávej podle názvu kusu, sady, výzvy nebo domény a podívej se, které kusy už máš v načtené výbavě.",
+    "U domén si můžeš rozkliknout i vedlejší sady nebo projít možné materiály pro talenty a zbraně."
   ],
   "channel": "stable"
 }
