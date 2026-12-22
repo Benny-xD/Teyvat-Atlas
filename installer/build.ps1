@@ -13,6 +13,17 @@ if ($LASTEXITCODE -ne 0){throw 'Icon creation failed'}
 if ($LASTEXITCODE -ne 0){throw 'Desktop build failed'}
 Copy-Item -LiteralPath '.\start.mjs','.\assets','.\Atlas-HoYoLAB' -Destination $stage -Recurse
 if (@(Get-ChildItem -LiteralPath "$stage\assets" -File -Recurse -Filter '*.png').Count -lt 22){throw 'Incomplete artwork'}
+$sdkVersion='1.0.3537.50'
+nuget install Microsoft.Web.WebView2 -Version $sdkVersion -Source 'https://api.nuget.org/v3/index.json' -OutputDirectory "$here\sdk" -NonInteractive -DirectDownload
+if ($LASTEXITCODE -ne 0){throw 'WebView2 SDK unavailable'}
+$sdk=Join-Path $here "sdk\Microsoft.Web.WebView2.$sdkVersion"
+foreach($file in @('Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll')){
+    Copy-Item -LiteralPath "$sdk\lib\net462\$file" -Destination $stage
+}
+Copy-Item -LiteralPath "$sdk\runtimes\win-x64\native\WebView2Loader.dll" -Destination $stage
+Copy-Item -LiteralPath "$sdk\LICENSE.txt" -Destination "$stage\WebView2-LICENSE.txt"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$stage\Atlas.ico" "/out:$stage\AtlasChronicle.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$stage\Microsoft.Web.WebView2.Core.dll" "/reference:$stage\Microsoft.Web.WebView2.WinForms.dll" /resource:Atlas-HoYoLAB\prenos.js,Chronicle.js .\HoYoLAB.cs
+if ($LASTEXITCODE -ne 0){throw 'Chronicle build failed'}
 $nodeSource='https://nodejs.org/dist'
 $releases=Invoke-RestMethod "$nodeSource/index.json" -MaximumRetryCount 3 -TimeoutSec 60
 $ver=($releases | Where-Object { $_.version -match '^v24\.\d+\.\d+$' -and $_.lts -and $_.files -contains 'win-x64-zip' } | Select-Object -First 1).version
@@ -49,9 +60,11 @@ if((Get-Content -LiteralPath "$dest\version.txt" -Raw).Trim() -ne $v){throw 'Wro
 if(!(Test-Path -LiteralPath "$dest\runtime\LICENSE")){throw 'Missing runtime license'}
 $app=Start-Process -FilePath $exe -ArgumentList '--check' -PassThru -Wait -WindowStyle Hidden
 if($app.ExitCode -ne 0){throw "First startup failed $($app.ExitCode)"}
+$qa=Join-Path $env:RUNNER_TEMP 'chronicle-result.json'
+$test=Start-Process -FilePath "$dest\AtlasChronicle.exe" -ArgumentList '--check' -RedirectStandardOutput $qa -PassThru -Wait -WindowStyle Hidden
+if($test.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).ok){throw 'Chronicle check failed'}
 Write-Output "PASS clean Windows installation $v"
 $remove=Start-Process -FilePath "$dest\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden
 if($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)){throw 'Uninstall failed'}
 Write-Output 'PASS Windows uninstall'
 Get-FileHash -LiteralPath $setup -Algorithm SHA256 | Format-List
-

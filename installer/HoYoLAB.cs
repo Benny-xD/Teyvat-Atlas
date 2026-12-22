@@ -1,0 +1,111 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+internal sealed class ChronicleWindow : Form {
+    const string Site="https://act.hoyolab.com/app/community-game-records-sea/index.html?lang=en-us#/ys";
+    readonly WebView2 web=new WebView2();
+    readonly Button connect=new Button();
+    readonly TextBox role=new TextBox();
+    readonly Label hint=new Label();
+    readonly Timer limit=new Timer(){Interval=55000};
+    string transaction=null;
+    bool complete=false;
+    static bool IsRecord(string link){
+        Uri u;
+        return Uri.TryCreate(link,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&u.Host=="act.hoyolab.com"&&u.AbsolutePath.StartsWith("/app/community-game-records-sea/",StringComparison.Ordinal);
+    }
+    static bool Allowed(string link){
+        Uri u;
+        if(!Uri.TryCreate(link,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||u.UserInfo.Length!=0)return false;
+        return u.Host=="hoyolab.com"||u.Host.EndsWith(".hoyolab.com",StringComparison.Ordinal)||u.Host=="hoyoverse.com"||u.Host.EndsWith(".hoyoverse.com",StringComparison.Ordinal);
+    }
+    static string ReadSource(){
+        using(var reader=new StreamReader(typeof(ChronicleWindow).Assembly.GetManifestResourceStream("Chronicle.js"),Encoding.UTF8)){
+            string src=reader.ReadToEnd();
+            int b=src.IndexOf("async function readChronicle(",StringComparison.Ordinal),e=src.IndexOf("function readMaterial(",StringComparison.Ordinal);
+            if(b<0||e<=b)throw new IOException();
+            return src.Substring(b,e-b);
+        }
+    }
+    static void Output(string result){
+        byte[] data=Encoding.UTF8.GetBytes(result);
+        var stream=Console.OpenStandardOutput();
+        stream.Write(data,0,data.Length);stream.Flush();
+    }
+    void ResetCall(string text){
+        limit.Stop();transaction=null;hint.Text=text;connect.Enabled=web.CoreWebView2!=null&&IsRecord(web.CoreWebView2.Source);
+    }
+    async void Read(object sender,EventArgs args){
+        var core=web.CoreWebView2;
+        if(core==null||!IsRecord(core.Source)||transaction!=null)return;
+        string uid=role.Text.Trim();
+        if(uid!=""&&!Regex.IsMatch(uid,@"^[1-9][0-9]{8,9}$")){hint.Text="Zkontroluj UID ze hry (9 až 10 číslic).";return;}
+        connect.Enabled=false;hint.Text="Načítám přehled a výbavu…";limit.Start();
+        transaction=Guid.NewGuid().ToString("N");
+        string script="(async()=>{if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/app/community-game-records-sea/'))return;\n"+ReadSource()+
+            "\nconst data=await readChronicle('"+uid+"','');window.chrome.webview.postMessage('"+transaction+"'+JSON.stringify(data))})().catch(()=>{});";
+        try{await core.ExecuteScriptAsync(script);}catch{ResetCall("Načtení se přerušilo. Otevři přehled a zkus to znovu.");}
+    }
+    void Received(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        if(transaction==null||!IsRecord(e.Source)||!IsRecord(web.CoreWebView2.Source))return;
+        string msg;
+        try{msg=e.TryGetWebMessageAsString();}catch{return;}
+        if(msg==null||!msg.StartsWith(transaction,StringComparison.Ordinal)||msg.Length>1600000)return;
+        string json=msg.Substring(transaction.Length);
+        if(json.StartsWith("{\"error\":\"",StringComparison.Ordinal)){
+            ResetCall(json.Substring(10,Math.Max(0,json.Length-12)));return;
+        }
+        if(!json.StartsWith("{\"uid\":\"",StringComparison.Ordinal))return;
+        transaction=null;complete=true;Output(json);BeginInvoke(new Action(Close));
+    }
+    async void Start(object sender,EventArgs e){
+        try{
+            web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TeyvatAtlas","HoYoLAB")};
+            await web.EnsureCoreWebView2Async();
+            var core=web.CoreWebView2;
+            core.Settings.AreHostObjectsAllowed=false;
+            core.Settings.IsWebMessageEnabled=true;
+            core.PermissionRequested+=(s,a)=>a.State=CoreWebView2PermissionState.Deny;
+            core.DownloadStarting+=(s,a)=>a.Cancel=true;
+            core.NewWindowRequested+=(s,a)=>{a.Handled=true;if(Allowed(a.Uri))core.Navigate(a.Uri);};
+            core.NavigationStarting+=(s,a)=>{a.Cancel=!Allowed(a.Uri);if(!a.Cancel){limit.Stop();transaction=null;connect.Enabled=false;}};
+            core.NavigationCompleted+=(s,a)=>{
+                connect.Enabled=a.IsSuccess&&IsRecord(core.Source);
+                Text="Teyvat Atlas  ·  "+(Allowed(core.Source)?new Uri(core.Source).Host:"HoYoLAB");
+                hint.Text=connect.Enabled?"Přihlas se u HoYoLABu, vyber Genshin Impact a klikni na Načíst postavy.":a.IsSuccess?"Po přihlášení se vrať do přehledu.":"Přehled se nepodařilo otevřít. Zkontroluj internet nebo použij doplněk.";
+            };
+            core.WebMessageReceived+=Received;core.Navigate(Site);
+        }catch{complete=true;Output("{\"error\":\"Pro toto okno je potřeba Microsoft Edge WebView2 Runtime. Použij doplněk nebo oprav instalaci WebView2.\"}");Close();}
+    }
+    ChronicleWindow(string uid){
+        Text="Teyvat Atlas  ·  HoYoLAB";MinimumSize=new Size(880,620);Size=new Size(1140,820);StartPosition=FormStartPosition.CenterScreen;
+        Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(25,26,52);ForeColor=Color.White;
+        var panel=new Panel{Dock=DockStyle.Top,Height=94};
+        var home=new Button{Text="Battle Chronicle",Location=new Point(16,12),Size=new Size(162,36),FlatStyle=FlatStyle.Flat};
+        home.Click+=(s,e)=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(Site);};
+        var label=new Label{Text="UID ze hry (volitelné)",Location=new Point(202,19),AutoSize=true};
+        role.Text=uid;role.ReadOnly=uid.Length>0;role.MaxLength=10;role.SetBounds(385,17,144,31);
+        connect.Text="Načíst postavy";connect.SetBounds(554,12,175,36);connect.BackColor=Color.Wheat;connect.ForeColor=BackColor;connect.FlatStyle=FlatStyle.Flat;connect.Enabled=false;connect.Click+=Read;
+        hint.Text="Otevírám oficiální přehled HoYoLABu…";hint.SetBounds(16,52,824,42);hint.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
+        panel.Controls.AddRange(new Control[]{home,label,role,connect,hint});web.Dock=DockStyle.Fill;Controls.Add(web);Controls.Add(panel);
+        limit.Tick+=(s,e)=>ResetCall("HoYoLAB neodpověděl. Zkontroluj přihlášení a zkus znovu.");
+        Shown+=Start;FormClosed+=(s,e)=>{limit.Dispose();if(!complete)Output("{\"cancelled\":true}");};
+    }
+    [STAThread] static int Main(string[] args){
+        if(args.Length!=1)return 2;
+        if(args[0]=="--check"){
+            if(!ReadSource().Contains("return {uid,nickname")||!IsRecord(Site)||Allowed("https://example.org/")||IsRecord("https://example.org/app/community-game-records-sea/"))return 3;
+            Output("{\"ok\":true}");return 0;
+        }
+        if(args[0]!="auto"&&!Regex.IsMatch(args[0],@"^[1-9][0-9]{8,9}$"))return 2;
+        Application.EnableVisualStyles();
+        Application.Run(new ChronicleWindow(args[0]=="auto"?"":args[0]));
+        return 0;
+    }
+}
