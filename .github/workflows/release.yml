@@ -1,0 +1,35 @@
+name: Publish Teyvat Atlas
+on:
+  push:
+    branches: [main]
+    paths: ['updates/latest.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the signed package and publish a stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/updates/latest.json?ref=$GITHUB_SHA" > index.json
+          version=$(jq -er '.version | select(test("^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"))' index.json)
+          asset="Teyvat-Atlas-$version.atlas"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/updates/$asset?ref=$GITHUB_SHA" > "$asset"
+          node - "$asset" <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),zlib=require('node:zlib');
+          const file=fs.readFileSync(process.argv[2]),index=JSON.parse(fs.readFileSync('index.json'));
+          const key='-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAby8pCZTcVE/fwPocxQL/72U1Ip3MOW+LkhTXU+a4dmo=\n-----END PUBLIC KEY-----\n';
+          if(file.length!==index.size||crypto.createHash('sha256').update(file).digest('hex')!==index.sha256)throw Error('Size or checksum mismatch');
+          if(!crypto.verify(null,file.subarray(64),key,file.subarray(0,64)))throw Error('Untrusted release');
+          const app=JSON.parse(zlib.gunzipSync(file.subarray(64),{maxOutputLength:96000000}));
+          if(app.app!=='Teyvat Atlas'||app.channel!==1||app.version!==index.version)throw Error('Invalid release');
+          fs.writeFileSync('notes.txt',app.notes.map(s=>'- '+s).join('\n'));
+          NODE
+          gh release create "v$version" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Teyvat Atlas $version" --notes-file notes.txt
