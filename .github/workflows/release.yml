@@ -18,10 +18,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/updates/latest.json?ref=$GITHUB_SHA" > index.json
+          git init -q
+          git fetch -q --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:updates/latest.json" > index.json
           version=$(jq -er '.version | select(test("^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"))' index.json)
           asset="Teyvat-Atlas-$version.atlas"
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/updates/$asset?ref=$GITHUB_SHA" > "$asset"
+          git show "$GITHUB_SHA:updates/$asset" > "$asset"
           node - "$asset" <<'NODE'
           const fs=require('node:fs'),crypto=require('node:crypto'),zlib=require('node:zlib');
           const file=fs.readFileSync(process.argv[2]),index=JSON.parse(fs.readFileSync('index.json'));
@@ -33,3 +35,7 @@ jobs:
           fs.writeFileSync('notes.txt',app.notes.map(s=>'- '+s).join('\n'));
           NODE
           gh release create "v$version" "$asset" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Teyvat Atlas $version" --notes-file notes.txt
+          mkdir downloaded
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir downloaded
+          cmp "$asset" "downloaded/$asset"
+          echo "Verified release v$version"
