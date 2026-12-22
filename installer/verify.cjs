@@ -12,5 +12,5 @@ assert.equal(app.app,'Teyvat Atlas');assert.equal(app.channel,1);assert.equal(ap
 assert(app.files['Atlas.html']&&app.files['server.mjs']&&app.files['vzorek.js']);
 fs.writeFileSync(path.join(__dirname,'prepared',f),file);
 fs.writeFileSync(path.join(__dirname,'prepared/version.txt'),index.version);
-const intro='**Windows 10/11 x64** · [Stáhnout instalátor](https://github.com/Benny-xD/Teyvat-Atlas/releases/download/v'+index.version+'/Teyvat-Atlas-Setup.exe)\n\n';
+const intro='### **Windows 10/11 x64** · [Stáhnout instalátor](https://github.com/Benny-xD/Teyvat-Atlas/releases/download/v'+index.version+'/Teyvat-Atlas-Setup.exe)\n\n';
 fs.writeFileSync(path.join(__dirname,'notes.txt'),intro+app.notes.map(s=>'- '+s).join('\n')+'\n\nSoubor .atlas je určený pro aktualizace uvnitř aplikace. Nová instalace potřebuje jen soubor .exe. Instalátor není digitálně podepsaný pro Windows. Mapy se po spuštění stáhnou samostatně.\n');
