@@ -1,13 +1,14 @@
 {
-  "version": "0.8.0",
-  "size": 277295,
-  "sha256": "f1128512f2cd9f32fbfa8e3a10610646a7b6695c396d4c382ad0317c53038eb2",
+  "version": "0.8.1",
+  "size": 290755,
+  "sha256": "2ba8a55cab54a48c897b5e378a09b56a165044c6382f3ea3e2d8eff274e05441",
   "notes": [
-    "Z mapy přejdeš přímo na konkrétní doménu nebo bosse. Tlačítko Zpět na mapu zachová přiblížení i rozepsanou poznámku.",
-    "U 39 domén a 37 bossů najdeš přehlednější odměny a doporučený tým. Na kartě se zobrazí dostupná fotka nebo výřez místní mapy.",
-    "V Týmech máš tři vlastní sestavy. Vyber jednu postavu a Atlas navrhne zbytek podle tvého profilu. Spoluhráče můžeš vyměnit ručně.",
-    "Danica má tři varianty buildu. Doporučené sady a staty přibyly i pro dalších 22 postav.",
-    "Na úvodní stránce a v inventáři najdeš postup pro načtení zásob. Starší připojení HoYoLABu vyžaduje nový instalátor pro Windows."
+    "Tým 1, 2 a 3 najdeš vedle ostatních režimů. Na první prázdné kartě vyber postavu a Atlas doplní zbytek týmu.",
+    "V detailu zbraně zjistíš, jak ji získat. Záložka Z inventáře vybere vhodný kus a upozorní tě, když ho nosí jiná postava.",
+    "V inventáři zbraní uvidíš doporučené postavy. Podle jejich jmen můžeš zbraně také vyhledat.",
+    "Plánovač rozlišuje získání a vylepšení právě zobrazené zbraně.",
+    "Inventář zobrazuje materiály pro vzestup Danicy. Ikony artefaktů už nepřekrývají ostatní řádky.",
+    "Okno má ikonu kompasu a kratší titulek. Číslo verze najdeš dál v dolní liště."
   ],
   "channel": "stable"
 }
