@@ -6,5 +6,6 @@
     "V Nastavení si vybereš, jestli má Atlas při spuštění kontrolovat GitHub, nebo jen místní vydání.",
     "Ruční kontrola funguje i při vypnutých automatických kontrolách.",
     "Odkaz v přehledu aktualizací otevře vydání na GitHubu."
-  ]
+  ],
+  "channel": "stable"
 }
