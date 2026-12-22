@@ -1,11 +1,11 @@
 {
-  "version": "0.7.2",
-  "size": 221446,
-  "sha256": "156eaf61b29c2e578b71d75458acdfae8cebf3adda9dc93dc03d9b3b2b7be4a8",
+  "version": "0.7.3",
+  "size": 239301,
+  "sha256": "e1007f8a130f4bcf1ecddda68836398862f14801822509735fffe978ea227cc4",
   "notes": [
-    "Týmy, domény a bossové nově zohledňují úroveň postav, AR, dostupnou výbavu a souhru týmu.",
-    "Na domovské stránce najdeš rychlý náhled sestavy. V Týmech můžeš přepnout mezi profilem a katalogem, doplnit AR a zjistit, proč Atlas vybral konkrétní postavy.",
-    "Ruční výběr a uložené sestavy zůstávají zachované."
+    "Týmy mají nové herní ilustrace a u nasazených zbraní se doplní názvy včetně Prototype Rancour.",
+    "Inventář odlišuje potvrzenou nulu, minimum a neznámý počet. Zobrazí výbavu a načte i volné kusy ze souboru GOOD.",
+    "Pro načtení Original Resin a dostupných zásob z HoYoLABu nainstaluj také nový instalátor 0.7.3 nebo aktualizuj doplněk. Samotné UID tyto údaje neposkytuje."
   ],
   "channel": "stable"
 }

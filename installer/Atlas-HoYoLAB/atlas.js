@@ -16,6 +16,6 @@ if(location.origin==='http://127.0.0.1:31763'&&location.pathname==='/'&&window.t
    document.dispatchEvent(new CustomEvent('atlas-result',{detail:JSON.stringify({uid,kind,value})}))
   }
   btn.addEventListener('click',send,true);get('firstHoyo')?.addEventListener('click',send,true);get('readAmount').addEventListener('click',send,true);
-  btn.dataset.extension='yes';btn.dataset.bridge='0.7.1';document.dispatchEvent(new Event('atlas-ready'))
+  btn.dataset.extension='yes';btn.dataset.bridge='0.7.3';document.dispatchEvent(new Event('atlas-ready'))
  }
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Teyvat Atlas • HoYoLAB",
-  "version": "0.7.1",
-  "description": "Na tvoje kliknutí přenese postavy a průzkum z otevřené záložky HoYoLABu do lokálního Atlasu.",
+  "version": "0.7.3",
+  "description": "Na tvoje kliknutí přenese postavy, průzkum, Resin a dostupné zásoby z otevřené záložky HoYoLABu do lokálního Atlasu.",
   "permissions": [
     "scripting"
   ],

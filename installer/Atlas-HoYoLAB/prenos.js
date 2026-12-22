@@ -25,7 +25,7 @@ async function readChronicle(uid,server){
   }
   throw Error('unavailable')
  }
- const [info,heroes]=await Promise.allSettled([read('index?role_id='+uid+'&server='+server),read('character/list',{role_id:uid,server,sort_type:1})]);
+ const [info,heroes,note]=await Promise.allSettled([read('index?role_id='+uid+'&server='+server),read('character/list',{role_id:uid,server,sort_type:1}),read('dailyNote?role_id='+uid+'&server='+server)]);
  const profile=info.value||{},role=profile.role||{};
  for(const v of [profile.role_id,role.game_uid,role.uid,heroes.value?.role_id])if(v&&String(v)!==uid)return {error:'HoYoLAB vrátil jiné UID. Nic se neuložilo.'};
  const full=Array.isArray(heroes.value?.list)&&heroes.value.list.length>0;
@@ -51,11 +51,62 @@ async function readChronicle(uid,server){
  const chars=(Array.isArray(source)?source:[]).slice(0,500).map(h=>{h={...h,...h.base};const d=detail.get(Number(h.id??h.avatar_id)),w=d?.weapon||h.weapon;return {
    id:Number(h.id??h.avatar_id),name:String(h.name||'').slice(0,50),level:Number(h.level),max_level:h.max_level==null?null:Number(h.max_level),
    constellation:h.actived_constellation_num==null?null:Number(h.actived_constellation_num),
-   weapon:String(w?.name||'').slice(0,55),weaponLevel:w?.level==null?null:Number(w.level),refine:Number(w?.affix_level)||null,artifacts:relics(d)||relics(h)
+   weapon:String(w?.name||(Number(w?.id)?'Zbraň #'+Number(w.id):'')).slice(0,55),weaponLevel:w?.level==null?null:Number(w.level),refine:Number(w?.affix_level)||null,artifacts:relics(d)||relics(h)
  }}).filter(h=>h.level>0&&h.level<=100&&(h.id||h.name));
  const regions=(Array.isArray(profile.world_explorations)?profile.world_explorations:[]).slice(0,100).map(w=>({name:String(w.name||'').slice(0,55),pct:Number(w.exploration_percentage)/10})).filter(w=>w.name&&w.pct>=0&&w.pct<=100);
- if(!chars.length&&!regions.length)return {error:'HoYoLAB neposkytl data. Zkontroluj přihlášení, UID a vybranou hru. Zkus znovu načíst přehled.'};
- return {uid,nickname:String(role.nickname||'').slice(0,35),rank:Number(role.level)||null,characters:chars,regions,partial:!full}
+ // Query Daily Notes and the read-only enhancement calculator in the signed-in window.
+ // A cost is not an owned count. For a satisfied requirement we only know a lower bound.
+ const supply={version:1,items:[]};
+ const number=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:typeof v==='string'&&/^\d{1,10}$/.test(v)?Number(v):null;
+ const different=o=>[o?.role_id,o?.uid,o?.game_uid,o?.role?.game_uid,o?.role?.uid].some(id=>id&&String(id)!==uid);
+ if(note.value&&different(note.value))return {error:'Denní přehled patří jinému UID.'};
+ const n=note.value,cur=number(n?.current_resin),max=number(n?.max_resin);
+ if(cur!==null&&cur<=9999){supply.resin=cur;if(max&&max<=9999)supply.cap=max}
+ if(n)for(const key of ['finished_task_num','total_task_num','current_expedition_num','max_expedition_num','remain_resin_discount_num','resin_discount_num_limit']){
+  const count=number(n[key]);if(count!==null&&count<=100)supply[key]=count
+ }
+ if(supply.resin===undefined&&visibleUid===uid){
+  const found=pageText.match(/\bOriginal Resin\s*[:：]?\s*(\d{1,4})\s*\/\s*(\d{2,4})\b/i);
+  if(found&&Number(found[2])>0){supply.resin=+found[1];supply.cap=+found[2]}
+ }
+ const items=[];
+ for(const a of chars){
+  if(!a.id||a.id<10000001||a.id>=11000000||[10000005,10000007,10000117,10000118].includes(a.id))continue;
+  const item={avatar_id:a.id,avatar_level_current:1,avatar_level_target:90,skill_list:[]};
+  const weapon=detail.get(a.id)?.weapon;
+  const wid=number(weapon?.id);
+  if(wid>=11000&&wid<=15999)item.weapon={id:wid,level_current:1,level_target:wid%1000<300?70:90};
+  items.push(item)
+ }
+ const readCosts=async list=>{
+  const r=await fetch('https://sg-public-api.hoyolab.com/event/e20200928calculate/v3/batch_compute',{
+   method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8500),
+   headers:{'x-rpc-language':'en-us','x-rpc-client_type':'5','Content-Type':'application/json',Accept:'application/json'},
+   body:JSON.stringify({uid,region:server,items:list})
+  });
+  if(!r.ok)return;
+  const result=await r.json();if(result.retcode===0&&result.data)return result.data
+ };
+ if(items.length&&(visibleUid===uid||[profile.role_id,role.game_uid,role.uid,heroes.value?.role_id].some(v=>String(v)===uid))){
+  try{
+   let cost=await readCosts(items.slice(0,160));
+   if(!cost?.overall_consume?.length&&items.length>1)cost=await readCosts(items.slice(0,8).map(({weapon,...c})=>c));
+   if(different(cost))return {error:'Materiály patří jinému UID.'};
+   const rows=Array.isArray(cost?.overall_consume)?cost.overall_consume:[];
+   for(const row of rows.slice(0,1200)){
+    const id=number(row?.id),total=number(row?.num),lack=number(row?.lack_num);
+    if(!id)continue;
+    const name=String(row.name||'').trim().slice(0,88);
+    const exact=number(row.owned_num??row.owned_count??row.inventory_num);
+    if(exact!==null)supply.items.push({id,name,count:exact});
+    else if(total&&lack!==null&&lack<=total)supply.items.push({id,name,count:total-lack,minimum:lack===0,derived:true})
+   }
+   // An inaccessible bag can look like an entirely empty one.
+   if(!supply.items.some(s=>s.count>0))supply.items=supply.items.filter(s=>!s.derived)
+  }catch{}
+ }
+ if(!chars.length&&!regions.length&&supply.resin===undefined&&!supply.items.length)return {error:'HoYoLAB neposkytl data. Zkontroluj přihlášení, UID a vybranou hru. Zkus znovu načíst přehled.'};
+ return {uid,nickname:String(role.nickname||'').slice(0,35),rank:Number(role.level)||null,characters:chars,regions,partial:!full,supply}
 }
 function readMaterial(uid,material){
  if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/ys/app/interactive-map/'))return {error:'Otevři Teyvat Interactive Map.'};

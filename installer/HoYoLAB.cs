@@ -53,7 +53,7 @@ internal sealed class ChronicleWindow : Form {
         if(core==null||!IsRecord(core.Source)||transaction!=null)return;
         string uid=role.Text.Trim();
         if(uid!=""&&!Regex.IsMatch(uid,@"^[1-9][0-9]{8,9}$")){hint.Text="Zkontroluj UID ze hry (9 až 10 číslic).";return;}
-        connect.Enabled=false;hint.Text="Načítám přehled a výbavu…";limit.Start();
+        connect.Enabled=false;hint.Text="Načítám postavy, výbavu, Resin a dostupné zásoby…";limit.Start();
         transaction=Guid.NewGuid().ToString("N");
         string script="(async()=>{if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/app/community-game-records-sea/'))return;\n"+ReadSource()+
             "\nconst data=await readChronicle('"+uid+"','');window.chrome.webview.postMessage('"+transaction+"'+JSON.stringify(data))})().catch(()=>{});";
@@ -94,7 +94,7 @@ internal sealed class ChronicleWindow : Form {
                 }
                 connect.Enabled=a.IsSuccess&&IsRecord(core.Source);
                 Text="Teyvat Atlas  ·  "+(Allowed(core.Source)?new Uri(core.Source).Host:"HoYoLAB");
-                hint.Text=connect.Enabled?"Přihlas se u HoYoLABu, vyber Genshin Impact a klikni na Načíst postavy.":a.IsSuccess?"Po přihlášení se vrať do přehledu.":"Přehled se nepodařilo otevřít. Zkontroluj internet nebo použij doplněk.";
+                hint.Text=connect.Enabled?"Přihlas se u HoYoLABu, vyber Genshin Impact a klikni na Načíst účet.":a.IsSuccess?"Po přihlášení se vrať do přehledu.":"Přehled se nepodařilo otevřít. Zkontroluj internet nebo použij doplněk.";
             };
             core.WebMessageReceived+=Received;core.Navigate(RecordUrl);
         }catch{complete=true;Output("{\"error\":\"Pro toto okno je potřeba Microsoft Edge WebView2 Runtime. Použij doplněk nebo oprav instalaci WebView2.\"}");Close();}
@@ -107,7 +107,7 @@ internal sealed class ChronicleWindow : Form {
         home.Click+=(s,e)=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(RecordUrl);};
         var label=new Label{Text="UID ze hry (volitelné)",Location=new Point(202,19),AutoSize=true};
         role.Text=uid;role.ReadOnly=uid.Length>0;role.MaxLength=10;role.SetBounds(385,17,144,31);
-        connect.Text="Načíst postavy";connect.SetBounds(554,12,175,36);connect.BackColor=Color.Wheat;connect.ForeColor=BackColor;connect.FlatStyle=FlatStyle.Flat;connect.Enabled=false;connect.Click+=Read;
+        connect.Text="Načíst účet";connect.SetBounds(554,12,175,36);connect.BackColor=Color.Wheat;connect.ForeColor=BackColor;connect.FlatStyle=FlatStyle.Flat;connect.Enabled=false;connect.Click+=Read;
         hint.Text="Otevírám oficiální přehled HoYoLABu…";hint.SetBounds(16,52,824,42);hint.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top;
         panel.Controls.AddRange(new Control[]{home,label,role,connect,hint});web.Dock=DockStyle.Fill;Controls.Add(web);Controls.Add(panel);
         limit.Tick+=(s,e)=>ResetCall("HoYoLAB neodpověděl. Zkontroluj přihlášení a zkus znovu.");
