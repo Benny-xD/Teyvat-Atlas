@@ -1,11 +1,11 @@
 {
-  "version": "0.7.0",
-  "size": 196223,
-  "sha256": "66eccbca539b9a63d19b038461d348537ad43b7f230ad7756e3ba952ae235b5b",
+  "version": "0.7.1",
+  "size": 208607,
+  "sha256": "43040222884c096d72b763c9438419fb339906470dacb957bad4637b0a0044b2",
   "notes": [
-    "Samostatný instalátor pro Windows obsahuje aplikaci, grafiku a vlastní Node.js. Na novém počítači stačí jediný soubor.",
-    "Atlas kontroluje nové verze při otevření a každých 30 minut. Instalaci potvrdíš jedním kliknutím.",
-    "Při prvním spuštění se mapy stahují na pozadí. Ostatní záložky můžeš používat hned."
+    "Zbraně mají samostatné ilustrace a přepínání mezi doporučenou a nasazenou zbraní.",
+    "Ve spodní liště najdeš verzi, novinky, stav a automatickou kontrolu aktualizací.",
+    "Opraven první import z HoYoLABu. Pro nové přihlašovací okno jednou ukonči Atlas u hodin a nainstaluj aktuální Teyvat-Atlas-Setup.exe z GitHubu."
   ],
   "channel": "stable"
 }

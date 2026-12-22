@@ -23,14 +23,6 @@ jobs:
           if ($LASTEXITCODE -ne 0){throw 'Checkout failed'}
           git checkout -q --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA){throw 'Unexpected revision'}
-      - name: Verify published image sizes for the weapon preview
-        if: github.ref != 'refs/heads/main'
-        shell: pwsh
-        run: |
-          @'
-          const list=['https://enka.network/ui/UI_Gacha_EquipIcon_Claymore_Kione.png','https://enka.network/ui/UI_EquipIcon_Claymore_Kione.png','https://upload-os-bbs.mihoyo.com/game_record/genshin/equip/UI_EquipIcon_Claymore_Kione.png','https://enka.network/ui/UI_Gacha_EquipIcon_Pole_Mori.png'];
-          Promise.all(list.map(async u=>{try{let r=await fetch(u,{signal:AbortSignal.timeout(9000)});let b=Buffer.from(await r.arrayBuffer());console.log(u,r.status,b.length,r.ok&&b.readUInt32BE(16),r.ok&&b.readUInt32BE(20))}catch{console.log('unavailable')}}))
-          '@ | node
       - name: Build, install, launch offline and uninstall on clean Windows
         shell: pwsh
         run: ./installer/build.ps1

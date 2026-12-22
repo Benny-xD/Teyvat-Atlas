@@ -12,10 +12,20 @@ Instalátor zatím nemá podpis vydavatele pro Windows. Stahuj ho z tohoto repoz
 
 ## Aktualizace
 
-Atlas kontroluje veřejná vydání při otevření a každých 30 minut s aktivním oknem. Po návratu do aplikace doplní zmeškanou kontrolu. Až se objeví nová verze, vyber **Aktualizovat** nebo **Později**. Ruční kontrolu a předvolby najdeš v **Nastavení → Aktualizace aplikace**.
+Atlas kontroluje veřejná vydání při otevření a každých 30 minut s aktivním oknem. Po návratu do aplikace doplní zmeškanou kontrolu. Až se objeví nová verze, vyber **Aktualizovat** nebo **Později**. Ruční kontrolu a předvolby najdeš v **Nastavení → Aktualizace aplikace**. Ve spodní liště vidíš číslo verze, stav a čas kontroly, novinky i přepínač automatické kontroly.
 
 Soubor `.atlas` je pro aktualizace uvnitř aplikace. Před instalací se ověří jeho kontrolní součet a podpis. V Nastavení se můžeš vrátit k předchozímu vydání, pokud je v počítači k dispozici. Samostatný instalátor obsahuje i spouštěč a běhové prostředí, které samotná aktualizace aplikace nemění.
 
-Účty, profily a mapová data zůstávají mimo tento repozitář. Při kontrole aktualizací Atlas neposílá na GitHub tvoje herní UID. Doplňkový import z HoYoLABu vyžaduje rozbalený doplněk pro Edge nebo Chrome. Jeho složku otevřeš z nabídky Atlasu u hodin.
+Účty, profily a mapová data zůstávají mimo tento repozitář. Při kontrole aktualizací Atlas neposílá na GitHub tvoje herní UID. 
+
+## HoYoLAB
+
+Pokud jsi Atlas používal před 0.7.1, pro přihlašovací okno jednou ukonči starou aplikaci u hodin a použij instalátor výše. V profilu zvol **Přihlásit přes HoYoLAB**. V okně Microsoft Edge WebView2 se přihlas na oficiálním webu HoYoLABu a vyber herní účet. Klikni na **Načíst postavy**. Pokud přehled neukazuje UID, můžeš jej napsat nahoře. Zkontroluj UID a počty před uložením.
+
+Okno používá vlastní profil WebView2 pro web HoYoLABu. Atlas přebírá jen herní údaje po potvrzení, hesla ani cookies neimportuje. Dostupnost údajů závisí na Battle Chronicle. Prohlížeč může přihlášení uchovat. Pokud se přihlášení v okně nedaří, otevři v profilu návod pro doplněk v Edge nebo Chromu. Složku doplňku najdeš přes ikonu Atlasu u hodin. Po přechodu na nové vydání doplněk znovu načti a obnov kartu Atlasu.
+
+## Zbraně
+
+Když se tvoje zbraň liší od doporučené, použij přepínač **Moje zbraň** a **Doporučená**. Pro samostatné ilustrace povol stahování obrázků v Nastavení. Dostupné obrázky se ukládají do počítače. Identifikátory vycházejí z [genshin-db](https://github.com/theBowja/genshin-db), obrázky se načítají z Enka.Network nebo HoYoLABu.
 
 Teyvat Atlas je neoficiální fanouškovský projekt pro Genshin Impact.
