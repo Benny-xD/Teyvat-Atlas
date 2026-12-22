@@ -73,7 +73,7 @@ internal sealed class ChronicleWindow : Form {
     }
     async void Start(object sender,EventArgs e){
         try{
-            if(smoke){limit.Interval=40000;limit.Tick+=(s,e)=>FinishSmoke(false);limit.Start();}
+            if(smoke){limit.Interval=40000;limit.Tick+=(s,ev)=>FinishSmoke(false);limit.Start();}
             web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=smoke?Path.Combine(Path.GetTempPath(),"AtlasView-"+Guid.NewGuid().ToString("N")):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TeyvatAtlas","HoYoLAB")};
             await web.EnsureCoreWebView2Async();
             var core=web.CoreWebView2;
