@@ -3,20 +3,27 @@
 // No credentials are read, stored, or sent to the Atlas. Only the browser handles sign-in.
 async function readChronicle(uid,server){
  if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/app/community-game-records-sea/'))return {error:'Otevři Genshin Impact v Battle Chronicle.'};
- const visibleUid=document.body.innerText.match(/\bUID\s*[:：]?\s*([1-9]\d{8,9})\b/i)?.[1];
- if(!uid){
-  if(!visibleUid)return {error:'Na kartě Battle Chronicle nevidím UID. Zadej v Atlasu UID ze hry a vyber Načíst z HoYoLABu.'};
-  uid=visibleUid;server=({6:'os_usa',7:'os_euro',8:'os_asia',9:'os_cht'})[uid.length===10&&uid[0]==='1'?uid[1]:uid[0]];
-  if(!server)return {error:'Neznámý region. Použij import GOOD.'}
- }
+ const pageText=document.body.innerText;
+ const visibleUid=pageText.match(/\bUID\s*[:：]?\s*([1-9]\d{8,9})\b/i)?.[1];
+ if(!uid)uid=visibleUid;
+ if(!uid)return {error:'Na přehledu není vidět UID. Zadej UID ze hry nahoře nebo v Atlasu a zkus to znovu.'};
+ if(!/^[1-9]\d{8,9}$/.test(uid))return {error:'Zkontroluj herní UID.'};
+ server=({6:'os_usa',7:'os_euro',8:'os_asia',9:'os_cht'})[uid.length===10&&uid[0]==='1'?uid[1]:uid[0]];
+ if(!server)return {error:'Pro přenos z HoYoLABu je potřeba globální herní účet.'};
  if(visibleUid&&visibleUid!==uid)return {error:'V Battle Chronicle je jiné UID. Přepni herní profil a zkus to znovu.'};
- const base='https://sg-public-api.hoyolab.com/event/game_record/genshin/api/';
+ const bases=['https://sg-public-api.hoyolab.com/event/game_record/genshin/api/','https://bbs-api-os.hoyolab.com/game_record/genshin/api/'];
  async function read(path,body){
   const init={credentials:'include',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10800),headers:{'x-rpc-language':'en-us','x-rpc-client_type':'5',Accept:'application/json'}};
   if(body){init.method='POST';init.headers['Content-Type']='application/json';init.body=JSON.stringify(body)}
-  const r=await fetch(base+path,init);if(!r.ok)throw Error('HTTP');
-  const json=await r.json();if(json.retcode!==0||!json.data)throw Error('unavailable');
-  return json.data
+  for(const base of bases){
+   let r;
+   try{r=await fetch(base+path,init)}catch{if(init.signal.aborted)break;continue}
+   if(r.status===404||r.status>=500)continue;
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const json=await r.json();if(json.retcode!==0||!json.data)throw Error('unavailable');
+   return json.data
+  }
+  throw Error('unavailable')
  }
  const [info,heroes]=await Promise.allSettled([read('index?role_id='+uid+'&server='+server),read('character/list',{role_id:uid,server,sort_type:1})]);
  const profile=info.value||{},role=profile.role||{};
@@ -25,7 +32,7 @@ async function readChronicle(uid,server){
  const source=full?heroes.value.list:profile.avatars;
  const detail=new Map();
  if(Array.isArray(source)&&source.length){
-  const ids=[...new Set(source.map(h=>Number(h.id??h.avatar_id)).filter(n=>Number.isInteger(n)&&n>=10000001&&n<11000000))].slice(0,200);
+  const ids=[...new Set(source.map(h=>Number(h.id??h.avatar_id??h.base?.id)).filter(n=>Number.isInteger(n)&&n>=10000001&&n<11000000))].slice(0,200);
   try{
    if(ids.length){
     const res=await read('character/detail',{role_id:uid,server,character_ids:ids});
@@ -41,13 +48,13 @@ async function readChronicle(uid,server){
   const property=p=>p?{property_type:Number(p.property_type),value:String(p.value??'').slice(0,15)}:null;
   return list.slice(0,5).filter(r=>r?.pos>=1&&r.pos<=5).map(r=>({set:String(r.set?.name||'').slice(0,80),setId:Number(r.set?.id)||null,pos:Number(r.pos),level:r.level,rarity:r.rarity,main_property:property(r.main_property),sub_property_list:Array.isArray(r.sub_property_list)?r.sub_property_list.slice(0,4).map(property):[]}))
  }
- const chars=(Array.isArray(source)?source:[]).slice(0,500).map(h=>{const d=detail.get(Number(h.id??h.avatar_id)),w=d?.weapon||h.weapon;return {
+ const chars=(Array.isArray(source)?source:[]).slice(0,500).map(h=>{h={...h,...h.base};const d=detail.get(Number(h.id??h.avatar_id)),w=d?.weapon||h.weapon;return {
    id:Number(h.id??h.avatar_id),name:String(h.name||'').slice(0,50),level:Number(h.level),max_level:h.max_level==null?null:Number(h.max_level),
    constellation:h.actived_constellation_num==null?null:Number(h.actived_constellation_num),
    weapon:String(w?.name||'').slice(0,55),weaponLevel:w?.level==null?null:Number(w.level),refine:Number(w?.affix_level)||null,artifacts:relics(d)||relics(h)
  }}).filter(h=>h.level>0&&h.level<=100&&(h.id||h.name));
  const regions=(Array.isArray(profile.world_explorations)?profile.world_explorations:[]).slice(0,100).map(w=>({name:String(w.name||'').slice(0,55),pct:Number(w.exploration_percentage)/10})).filter(w=>w.name&&w.pct>=0&&w.pct<=100);
- if(!chars.length&&!regions.length)return {error:'HoYoLAB data neposkytl. Ověř přihlášení a vybraný účet v Battle Chronicle. Můžeš také použít import GOOD.'};
+ if(!chars.length&&!regions.length)return {error:'HoYoLAB neposkytl data. Zkontroluj přihlášení, UID a vybranou hru. Zkus znovu načíst přehled.'};
  return {uid,nickname:String(role.nickname||'').slice(0,35),rank:Number(role.level)||null,characters:chars,regions,partial:!full}
 }
 function readMaterial(uid,material){
@@ -69,6 +76,7 @@ async function transfer(msg,sender){
  if(map&&!/^[A-Za-z ]{3,48}$/.test(material))return {error:'Vyber materiál.'};
  const path=map?'ys/app/interactive-map':'app/community-game-records-sea';
  const tabs=await chrome.tabs.query({url:'https://act.hoyolab.com/'+path+'/*'});
+ if(!tabs.length)return {error:'Nejdřív se ve stejném profilu prohlížeče přihlas na kartě '+(map?'Teyvat Interactive Map.':'Battle Chronicle. Potom se vrať do Atlasu.')};
  if(tabs.length!==1)return {error:'Ve stejném profilu prohlížeče nech otevřenou právě jednu kartu '+(map?'Teyvat Interactive Map.':'Battle Chronicle.')};
  const [{result}]=await chrome.scripting.executeScript({target:{tabId:tabs[0].id},func:map?readMaterial:readChronicle,args:[uid,map?material:region],world:'ISOLATED'});
  return result||{error:'Stránka nevrátila žádná data.'}

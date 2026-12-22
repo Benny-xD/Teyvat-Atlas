@@ -63,6 +63,15 @@ if($app.ExitCode -ne 0){throw "First startup failed $($app.ExitCode)"}
 $qa=Join-Path $env:RUNNER_TEMP 'chronicle-result.json'
 $test=Start-Process -FilePath "$dest\AtlasChronicle.exe" -ArgumentList '--check' -RedirectStandardOutput $qa -PassThru -Wait -WindowStyle Hidden
 if($test.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).ok){throw 'Chronicle check failed'}
+if ($env:GITHUB_REF -like 'refs/heads/build/windows-*') {
+    $qa=Join-Path $env:RUNNER_TEMP 'webview-result.json'
+    $test=Start-Process -FilePath "$dest\AtlasChronicle.exe" -ArgumentList '--check-view' -RedirectStandardOutput $qa -PassThru -WindowStyle Hidden
+    if(!$test.WaitForExit(55000)){ $test.Kill(); throw 'WebView2 timed out' }
+    $test.WaitForExit()
+    Get-Content -LiteralPath $qa
+    if ($test.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).webview){throw 'WebView2 page test unavailable'}
+    Write-Output 'PASS Windows WebView2 Battle Chronicle'
+}
 Write-Output "PASS clean Windows installation $v"
 $remove=Start-Process -FilePath "$dest\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -Wait -WindowStyle Hidden
 if($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath $exe)){throw 'Uninstall failed'}

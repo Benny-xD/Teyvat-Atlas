@@ -8,7 +8,7 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
 internal sealed class ChronicleWindow : Form {
-    const string Site="https://act.hoyolab.com/app/community-game-records-sea/index.html?lang=en-us#/ys";
+    const string RecordUrl="https://act.hoyolab.com/app/community-game-records-sea/index.html?lang=en-us#/ys";
     readonly WebView2 web=new WebView2();
     readonly Button connect=new Button();
     readonly TextBox role=new TextBox();
@@ -16,6 +16,13 @@ internal sealed class ChronicleWindow : Form {
     readonly Timer limit=new Timer(){Interval=55000};
     string transaction=null;
     bool complete=false;
+    static bool smoke;
+    void FinishSmoke(bool ok){
+        if(complete)return;
+        complete=true;
+        Output(ok?"{\"webview\":true}":"{\"webview\":false}");
+        BeginInvoke(new Action(Close));
+    }
     static bool IsRecord(string link){
         Uri u;
         return Uri.TryCreate(link,UriKind.Absolute,out u)&&u.Scheme=="https"&&u.IsDefaultPort&&u.Host=="act.hoyolab.com"&&u.AbsolutePath.StartsWith("/app/community-game-records-sea/",StringComparison.Ordinal);
@@ -66,7 +73,8 @@ internal sealed class ChronicleWindow : Form {
     }
     async void Start(object sender,EventArgs e){
         try{
-            web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TeyvatAtlas","HoYoLAB")};
+            if(smoke){limit.Interval=40000;limit.Tick+=(s,e)=>FinishSmoke(false);limit.Start();}
+            web.CreationProperties=new CoreWebView2CreationProperties{UserDataFolder=smoke?Path.Combine(Path.GetTempPath(),"AtlasView-"+Guid.NewGuid().ToString("N")):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TeyvatAtlas","HoYoLAB")};
             await web.EnsureCoreWebView2Async();
             var core=web.CoreWebView2;
             core.Settings.AreHostObjectsAllowed=false;
@@ -74,13 +82,21 @@ internal sealed class ChronicleWindow : Form {
             core.PermissionRequested+=(s,a)=>a.State=CoreWebView2PermissionState.Deny;
             core.DownloadStarting+=(s,a)=>a.Cancel=true;
             core.NewWindowRequested+=(s,a)=>{a.Handled=true;if(Allowed(a.Uri))core.Navigate(a.Uri);};
-            core.NavigationStarting+=(s,a)=>{a.Cancel=!Allowed(a.Uri);if(!a.Cancel){limit.Stop();transaction=null;connect.Enabled=false;}};
-            core.NavigationCompleted+=(s,a)=>{
+            core.NavigationStarting+=(s,a)=>{if(smoke){a.Cancel=!Allowed(a.Uri);return;}a.Cancel=!Allowed(a.Uri);if(!a.Cancel){limit.Stop();transaction=null;connect.Enabled=false;}};
+            core.NavigationCompleted+=async(s,a)=>{
+                if(smoke){
+                    if(!a.IsSuccess||!IsRecord(core.Source)){FinishSmoke(false);return;}
+                    try{
+                        var check=await core.ExecuteScriptAsync("(()=>{"+ReadSource()+"\n return typeof readChronicle==='function'&&location.origin==='https://act.hoyolab.com' && document.body!=null})()");
+                        FinishSmoke(check=="true");
+                    }catch{FinishSmoke(false);}
+                    return;
+                }
                 connect.Enabled=a.IsSuccess&&IsRecord(core.Source);
                 Text="Teyvat Atlas  ·  "+(Allowed(core.Source)?new Uri(core.Source).Host:"HoYoLAB");
                 hint.Text=connect.Enabled?"Přihlas se u HoYoLABu, vyber Genshin Impact a klikni na Načíst postavy.":a.IsSuccess?"Po přihlášení se vrať do přehledu.":"Přehled se nepodařilo otevřít. Zkontroluj internet nebo použij doplněk.";
             };
-            core.WebMessageReceived+=Received;core.Navigate(Site);
+            core.WebMessageReceived+=Received;core.Navigate(RecordUrl);
         }catch{complete=true;Output("{\"error\":\"Pro toto okno je potřeba Microsoft Edge WebView2 Runtime. Použij doplněk nebo oprav instalaci WebView2.\"}");Close();}
     }
     ChronicleWindow(string uid){
@@ -88,7 +104,7 @@ internal sealed class ChronicleWindow : Form {
         Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(25,26,52);ForeColor=Color.White;
         var panel=new Panel{Dock=DockStyle.Top,Height=94};
         var home=new Button{Text="Battle Chronicle",Location=new Point(16,12),Size=new Size(162,36),FlatStyle=FlatStyle.Flat};
-        home.Click+=(s,e)=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(Site);};
+        home.Click+=(s,e)=>{if(web.CoreWebView2!=null)web.CoreWebView2.Navigate(RecordUrl);};
         var label=new Label{Text="UID ze hry (volitelné)",Location=new Point(202,19),AutoSize=true};
         role.Text=uid;role.ReadOnly=uid.Length>0;role.MaxLength=10;role.SetBounds(385,17,144,31);
         connect.Text="Načíst postavy";connect.SetBounds(554,12,175,36);connect.BackColor=Color.Wheat;connect.ForeColor=BackColor;connect.FlatStyle=FlatStyle.Flat;connect.Enabled=false;connect.Click+=Read;
@@ -100,9 +116,10 @@ internal sealed class ChronicleWindow : Form {
     [STAThread] static int Main(string[] args){
         if(args.Length!=1)return 2;
         if(args[0]=="--check"){
-            if(!ReadSource().Contains("return {uid,nickname")||!IsRecord(Site)||Allowed("https://example.org/")||IsRecord("https://example.org/app/community-game-records-sea/"))return 3;
+            if(!ReadSource().Contains("return {uid,nickname")||!IsRecord(RecordUrl)||Allowed("https://example.org/")||IsRecord("https://example.org/app/community-game-records-sea/"))return 3;
             Output("{\"ok\":true}");return 0;
         }
+        if(args[0]=="--check-view"){smoke=true;args[0]="auto";}
         if(args[0]!="auto"&&!Regex.IsMatch(args[0],@"^[1-9][0-9]{8,9}$"))return 2;
         Application.EnableVisualStyles();
         Application.Run(new ChronicleWindow(args[0]=="auto"?"":args[0]));
