@@ -1,11 +1,13 @@
 {
-  "version": "0.7.4",
-  "size": 260149,
-  "sha256": "4d70e4840f5e76cdf49ca040f6d22a6b4043ee25394bc08c7f5ae1eda7ab42ec",
+  "version": "0.8.0",
+  "size": 277295,
+  "sha256": "f1128512f2cd9f32fbfa8e3a10610646a7b6695c396d4c382ad0317c53038eb2",
   "notes": [
-    "Domény nově zahrnují Thorny Crown of the Mountain Wind a dalších 12 míst. U dvou domén v Liyue jsou opravené odkazy do mapy.",
-    "V Artefaktech najdeš katalog 65 sad a 309 kusů. Vyhledávej podle názvu kusu, sady, výzvy nebo domény a podívej se, které kusy už máš v načtené výbavě.",
-    "U domén si můžeš rozkliknout i vedlejší sady nebo projít možné materiály pro talenty a zbraně."
+    "Z mapy přejdeš přímo na konkrétní doménu nebo bosse. Tlačítko Zpět na mapu zachová přiblížení i rozepsanou poznámku.",
+    "U 39 domén a 37 bossů najdeš přehlednější odměny a doporučený tým. Na kartě se zobrazí dostupná fotka nebo výřez místní mapy.",
+    "V Týmech máš tři vlastní sestavy. Vyber jednu postavu a Atlas navrhne zbytek podle tvého profilu. Spoluhráče můžeš vyměnit ručně.",
+    "Danica má tři varianty buildu. Doporučené sady a staty přibyly i pro dalších 22 postav.",
+    "Na úvodní stránce a v inventáři najdeš postup pro načtení zásob. Starší připojení HoYoLABu vyžaduje nový instalátor pro Windows."
   ],
   "channel": "stable"
 }
