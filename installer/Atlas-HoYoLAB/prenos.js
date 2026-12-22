@@ -106,7 +106,7 @@ async function readChronicle(uid,server){
   }catch{}
  }
  if(!chars.length&&!regions.length&&supply.resin===undefined&&!supply.items.length)return {error:'HoYoLAB neposkytl data. Zkontroluj přihlášení, UID a vybranou hru. Zkus znovu načíst přehled.'};
- return {uid,nickname:String(role.nickname||'').slice(0,35),rank:Number(role.level)||null,characters:chars,regions,partial:!full,supply}
+ return {uid,nickname:String(role.nickname||'').slice(0,35),rank:Number(role.level)||null,abyss:/^(?:[1-9]|1[0-2])-[0-3]$/.test(profile.stats?.spiral_abyss)?String(profile.stats.spiral_abyss):'',characters:chars,regions,partial:!full,supply}
 }
 function readMaterial(uid,material){
  if(location.origin!=='https://act.hoyolab.com'||!location.pathname.startsWith('/ys/app/interactive-map/'))return {error:'Otevři Teyvat Interactive Map.'};
