@@ -1,0 +1,10 @@
+{
+  "version": "0.6.3",
+  "size": 193287,
+  "sha256": "cea1e660c4623deb3f70f6e404b5b903ec05db75701506412f42ae22bfc105d5",
+  "notes": [
+    "V Nastavení si vybereš, jestli má Atlas při spuštění kontrolovat GitHub, nebo jen místní vydání.",
+    "Ruční kontrola funguje i při vypnutých automatických kontrolách.",
+    "Odkaz v přehledu aktualizací otevře vydání na GitHubu."
+  ]
+}
