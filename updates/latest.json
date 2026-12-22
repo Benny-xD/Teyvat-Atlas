@@ -1,14 +1,13 @@
 {
-  "version": "0.8.1",
-  "size": 290755,
-  "sha256": "2ba8a55cab54a48c897b5e378a09b56a165044c6382f3ea3e2d8eff274e05441",
+  "version": "0.9.0",
+  "size": 684730,
+  "sha256": "e9143ca2d20031980cb4cc058aca48ee9f47311e929859b27c6f5d6ad4d0e207",
   "notes": [
-    "Tým 1, 2 a 3 najdeš vedle ostatních režimů. Na první prázdné kartě vyber postavu a Atlas doplní zbytek týmu.",
-    "V detailu zbraně zjistíš, jak ji získat. Záložka Z inventáře vybere vhodný kus a upozorní tě, když ho nosí jiná postava.",
-    "V inventáři zbraní uvidíš doporučené postavy. Podle jejich jmen můžeš zbraně také vyhledat.",
-    "Plánovač rozlišuje získání a vylepšení právě zobrazené zbraně.",
-    "Inventář zobrazuje materiály pro vzestup Danicy. Ikony artefaktů už nepřekrývají ostatní řádky.",
-    "Okno má ikonu kompasu a kratší titulek. Číslo verze najdeš dál v dolní liště."
+    "Domů a Ctrl + K otevírají analýzu účtu, oblíbené postavy, Build Score, statistiky a porovnání poškození při výměně výbavy.",
+    "Spiral Abyss sestaví dvě různé sestavy pro 12. patro. Přibylo divadlo, souhra a rotace týmů, talenty a kalkulačka materiálů.",
+    "Optimalizátor a kontrola artefaktů, denní i týdenní plán farmení, rozpočet a časovač Resinu.",
+    "Questy s kroky a mapou, přehled průzkumu, úspěchy, kalendář a historie přání s importem UIGF a odhadem pity.",
+    "Danica má doporučenou Torrents of Spring i vyrobitelnou alternativu. Mapové fotografie u bossů a domén lze zvětšit."
   ],
   "channel": "stable"
 }
