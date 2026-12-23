@@ -45,11 +45,26 @@ $testcode=@'
 '@
 $system = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $pf=[Environment]::GetFolderPath('ProgramFilesX86')
-$refRoot=Join-Path $pf 'Windows Kits\10\References'
-$contract=Get-ChildItem -LiteralPath $refRoot -Filter 'Windows.Foundation.UniversalApiContract.winmd' -File -Recurse | Sort-Object -Property FullName -Descending | Select-Object -First 1
-$foundation=Get-ChildItem -LiteralPath $refRoot -Filter 'Windows.Foundation.FoundationContract.winmd' -File -Recurse | Sort-Object -Property FullName -Descending | Select-Object -First 1
-Write-Output $contract.FullName
-Write-Output $foundation.FullName
+$winmd=Get-ChildItem -LiteralPath "$pf\Windows Kits\10\UnionMetadata" -Filter 'Windows.winmd' -File -Recurse | Where-Object { $_.Directory.Name -match '^10[.]0[.]\d+[.]\d+"$pf\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
+$rt=Join-Path $framework 'System.Runtime.WindowsRuntime.dll'
+if(!(Test-Path -LiteralPath $rt)){$rt=Join-Path $system 'System.Runtime.WindowsRuntime.dll'}
+if(!(Test-Path -LiteralPath $rt)){$rt=(Get-ChildItem "$env:WINDIR\Microsoft.NET\assembly\GAC_MSIL\System.Runtime.WindowsRuntime" -Filter 'System.Runtime.WindowsRuntime.dll' -Recurse | Select-Object -First 1).FullName}
+if(!$rt){throw 'Windows SDK or WinRT OCR is unavailable'}
+$source=($csHeader,$light,$clock,$ocr,$testcode) -join [Environment]::NewLine
+$temp=Join-Path $env:RUNNER_TEMP 'WishClockTests'
+New-Item -ItemType Directory -Force -Path $temp | Out-Null
+[IO.File]::WriteAllText("$temp\ClockChecks.cs",$source)
+$metadata=@("/reference:$($winmd.FullName)")
+& "$system\csc.exe" /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$temp\ClockChecks.exe" /reference:System.Drawing.dll "/reference:$rt" "/reference:$framework\Facades\System.Runtime.dll" "/reference:$framework\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" @metadata "$temp\ClockChecks.cs"
+if($LASTEXITCODE -ne 0){
+ $metadata=@(Get-ChildItem -LiteralPath "$env:WINDIR\System32\WinMetadata" -Filter 'Windows.*.winmd' -File | ForEach-Object {"/reference:$($_.FullName)"})
+ & "$system\csc.exe" /nologo /target:exe /platform:x64 /optimize+ /codepage:65001 "/out:$temp\ClockChecks.exe" /reference:System.Drawing.dll "/reference:$rt" "/reference:$framework\Facades\System.Runtime.dll" "/reference:$framework\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" @metadata "$temp\ClockChecks.cs"
+}
+if($LASTEXITCODE -ne 0){throw 'Failed to compile isolated clock tests'}
+& "$temp\ClockChecks.exe"
+if($LASTEXITCODE -ne 0){throw "Clock tests failed ($LASTEXITCODE)"}
+ } | Sort-Object -Property Length -Descending | Select-Object -First 1
+Write-Output $winmd.FullName
 $framework="$pf\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8"
 $rt=Join-Path $framework 'System.Runtime.WindowsRuntime.dll'
 if(!(Test-Path -LiteralPath $rt)){$rt=Join-Path $system 'System.Runtime.WindowsRuntime.dll'}
