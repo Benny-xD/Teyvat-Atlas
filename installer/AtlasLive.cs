@@ -381,8 +381,15 @@ internal sealed partial class AtlasLive:Form {
  void ShowFrame(){
   if(!active||!InGame()||!HasContent()){Hide();return;}
   if(!Visible){Show();SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);Send(new {overlay=true});}
-  if(clock.ElapsedMilliseconds>=reassert22){reassert22=clock.ElapsedMilliseconds+1200;SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);}
-  DrawLayers();Invalidate();
+  DrawLayers();
+  if(clock.ElapsedMilliseconds>=reassert22){
+   reassert22=clock.ElapsedMilliseconds+1100;
+   bool above=SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013)&&IsWindowVisible(Handle);
+   foreach(var panel in layers)if(panel!=null&&panel.Visible)
+    above=SetWindowPos(panel.Handle,new IntPtr(-1),0,0,0,0,0x0013)&&IsWindowVisible(panel.Handle)&&above;
+   if(!above)Send(new {overlayBlocked=true});
+  }
+  Invalidate();
  }
  void Unbind(){for(int i=0;i<actions.Length;i++)UnregisterHotKey(Handle,310+i);}
  void Bind(){
@@ -647,11 +654,11 @@ internal sealed partial class AtlasLive:Form {
   if(questFrame)lastQuest22=now;
   nextRead=now+(quest22&&loot?610:800);
   int width=(int)Math.Min(rect.Width*.34,rect.Height*.54),height=(int)(rect.Height*.39);
-  if(questFrame){width=Math.Min(2400,(int)(rect.Width*.76));height=Math.Min(1700,(int)(rect.Height*.44));}
+  if(questFrame){width=Math.Min(2400,(int)(rect.Width*.78));height=Math.Min(1700,(int)(rect.Height*.44));}
   if(width>2400||height>2100)return;
   var area=new Bitmap(width,height);
   try{
-   var region=new Rectangle(rect.Left+(questFrame?Math.Max(0,rect.Width/2-(int)(width*.62)):0),rect.Top+(int)(rect.Height*(questFrame?.06:.30)),width,height);
+   var region=new Rectangle(rect.Left,rect.Top+(int)(rect.Height*(questFrame?.06:.30)),width,height);
    if(!ProbePixels22(rect,region,area)){area.Dispose();return;}
    if(!InGame()){area.Dispose();return;}
   }catch{area.Dispose();loot=quest22=false;Send(new {ocrFailed=true});return;}
@@ -662,7 +669,7 @@ internal sealed partial class AtlasLive:Form {
    catch{}finally{reading=false;}
    try{BeginInvoke(new Action(delegate{
     if(!InGame()||!active||big||seq<anchor||seq-anchor>(questFrame?100:24))return;
-    if(questFrame){if(result==null)quest22=false;else if(result.Length<=3500)Send(new {questText=result});return;}
+    if(questFrame){if(result==null){quest22=false;Send(new {ocrFailed=true});}else if(result.Length<=3500)Send(new {questText=result});return;}
     if(result==null){loot=false;Send(new {ocrFailed=true});}
     else Send(new {pickup=result.Length<2500?result:"",anchor=anchor});
    }));}catch{}
@@ -1340,6 +1347,17 @@ internal sealed partial class AtlasLive:Form {
   Send(new {waiting=true,reason="digits"});
  }
  static int Check14(){
+  using(var b=new Bitmap(1920,1015)){
+   var a=new Point(1251,48);
+   if(ArchiveTarget231("T",b,a)||!ArchiveTarget231("R",b,new Point(1250,350))||ArchiveTarget231("R",b,a))return 78;
+   using(var g=Graphics.FromImage(b)){g.FillPolygon(Brushes.White,new Point[]{new Point(1244,36),new Point(1261,48),new Point(1244,60)});}
+   if(!ArchiveTarget231("T",b,a)||ArchiveTarget231("T",b,new Point(1840,48)))return 79;
+   var words=new List<Word>{new Word{t="Travel Log",x=135,y=41},new Word{t="Mondstadt",x=970,y=42}};
+   if(Page231(words,1920,1015)!="Tmondstadt")return 80;
+   words[0].t="Story Quests";if(Page231(words,1920,1015)!="")return 81;
+   words[0].t="21/25 Completion Progress";words.Add(new Word{t="Claimed",x=1600,y=350});
+   if(!Page231(words,1920,1015).StartsWith("R"))return 82;
+  }
   foreach(var width in new[]{1280,1920,2560,3840,5120,7680})
    foreach(var x in new[]{0,1,width/3,width-1})
     if((long)InputCoord(x-1920,-1920,width)*width/65536!=x)return 41;
@@ -1733,16 +1751,54 @@ internal sealed partial class AtlasLive:Form {
  }
  // One local stdin channel per scanning session. Frames never persist on disk.
  // Archive scans never send input. Discard the UID strip before OCR.
- static int ReadArchive23(){
+ static IntPtr archiveWindow231;
+ static string archiveKey231;
+ static readonly Stopwatch archiveAge231=new Stopwatch();
+ static string Page231(List<Word> words,int width,int h){
+  StringBuilder top=new StringBuilder(),region=new StringBuilder(),body=new StringBuilder();
+  foreach(Word word in words){
+   string t=Regex.Replace(word.t.ToLowerInvariant(),"[^a-z0-9]","");
+   if(word.y<h*.10){
+    top.Append(t);
+    if(word.x>width*.42&&word.x<width*.64)region.Append(t);
+   }else if(word.x>width*.52&&word.y<h*.90)body.Append(t);
+  }
+  string head=top.ToString();
+  if(head.Contains("travel"+"log")&&Regex.IsMatch(region.ToString(),"^(mondstadt|liyue|inazuma|sumeru|fontaine|natlan|nodkrai|snezhnaya)$"))return "T"+region.ToString();
+  if(head.Contains("completionprogress")&&Regex.IsMatch(body.ToString(),"claimed|notachieved|completed"))return "R"+body.ToString();
+  return "";
+ }
+ static bool OverArrow231(Bitmap b,Point at){
+  double h=b.Height/.94;
+  int x=(int)Math.Round(b.Width*.5+.2694*h),y=(int)Math.Round(h*.044),r=(int)Math.Max(6,h*.014);
+  if(x+r>=b.Width||x<r||Math.Abs(x-at.X)>r||Math.Abs(y-at.Y)>r)return false;
+  int lit=0,edge=0;
+  for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++){
+   Color c=b.GetPixel(x+i,y+j);
+   if(Math.Min(c.R,Math.Min(c.G,c.B))<218)continue;
+   if(i*i+j*j<=r*r)lit++;else edge++;
+  }
+  return lit>r*r*.18&&lit<r*r*2.7&&edge<r*r*.46;
+ }
+ static bool ArchiveTarget231(string key,Bitmap b,Point pt){
+  if(key.StartsWith("T"))return OverArrow231(b,pt);
+  return key.StartsWith("R")&&pt.X>b.Width*.55&&pt.X<b.Width*.94&&pt.Y>b.Height*.15&&pt.Y<b.Height*.87;
+ }
+ static int ReadArchive23(bool advance=false){
   try{
    InitDpi();var w=GetForegroundWindow();RECT r;var loc=new Point();
-   if(!GameWindow(w)||Down(27)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true,reason="focus"});return 0;}
+   if(Down(27)){archiveKey231=null;Send(new {cancelled=true});return 0;}
+   if(!GameWindow(w)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true,reason="focus"});return 0;}
    var client=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
    var crop=new Rectangle(loc.X,loc.Y,r.right,(int)(r.bottom*.94));
+   Point before=Point.Empty;
+   if(advance&&(w!=archiveWindow231||String.IsNullOrEmpty(archiveKey231)||archiveAge231.ElapsedMilliseconds>3500||!GetCursorPos(out before)||WindowFromPoint(before)!=w)){
+    archiveKey231=null;Send(new {advanced=false,reason="focus"});return 0;
+   }
    using(var b=new Bitmap(crop.Width,crop.Height)){
     bool used;
     if(!WishPixels(w,client,crop,b,out used)||Empty22(b)||GetForegroundWindow()!=w){Send(new {waiting=true,reason="blank"});return 0;}
-    return ArchivePage23(b,w);
+    return ArchivePage23(b,w,advance,loc,before);
    }
   }catch{Send(new {error="OCR"});return 4;}
  }
@@ -1795,14 +1851,31 @@ internal sealed partial class AtlasLive:Form {
    for(int j=Math.Max(x,a-r);j<=Math.Min(x+d-1,a+r);j++)if(mask[i*w+j]!=0)return true;
   return false;
  }
- static int ArchivePage23(Bitmap b,IntPtr w){
+ static int ArchivePage23(Bitmap b,IntPtr w,bool advance=false,Point origin=default(Point),Point before=default(Point)){
   double k=Math.Min(2,Math.Min(2560.0/b.Width,1500.0/b.Height));
   using(var scaled=new Bitmap((int)Math.Round(b.Width*k),(int)Math.Round(b.Height*k))){
    using(var g=Graphics.FromImage(scaled)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(Point.Empty,scaled.Size));}
-   var words=new List<Word>();var marks=ArchiveMarks23(scaled);
+   var words=new List<Word>();var marks=advance?new List<int[]>():ArchiveMarks23(scaled);
    Recognize(scaled,words);
    if(w!=IntPtr.Zero&&(GetForegroundWindow()!=w||Down(27))){Send(new {cancelled=true});return 0;}
-   Send(new {width=scaled.Width,height=scaled.Height,words=words,marks=marks});
+   string key=w==IntPtr.Zero?"":Page231(words,scaled.Width,scaled.Height);
+   if(advance){
+    string previous=archiveKey231;archiveKey231=null;
+    var pt=new Point(before.X-origin.X,before.Y-origin.Y);
+    Point now,check=new Point();
+    if(key==""||key!=previous||!ArchiveTarget231(key,b,pt)||archiveAge231.ElapsedMilliseconds>4500||
+      !ClientToScreen(w,ref check)||check!=origin||!GetCursorPos(out now)||now!=before||WindowFromPoint(now)!=w||
+      Down(1)||Down(2)||Down(16)||Down(17)||Down(18)||Down(27)||!GameWindow(w)||GetForegroundWindow()!=w){
+     Send(new {advanced=false,reason="changed"});return 0;
+    }
+    MouseInput wheel=MouseButton(0x0800);wheel.mouse.data=unchecked((uint)-240);
+    MouseInput[] events=key[0]=='T'?new[]{MouseButton(2),MouseButton(4)}:new[]{wheel};
+    bool sent=SendInput((uint)events.Length,events,Marshal.SizeOf(typeof(MouseInput)))==events.Length;
+    Send(new {advanced=sent,reason=sent?"":"input"});return 0;
+   }
+   bool stable=key!=""&&key==archiveKey231&&w==archiveWindow231&&archiveAge231.ElapsedMilliseconds<4400;
+   archiveKey231=key;archiveWindow231=w;archiveAge231.Restart();
+   Send(new {width=scaled.Width,height=scaled.Height,words=words,marks=marks,nav=stable?key.Substring(0,1):""});
    return 0;
   }
  }
@@ -1856,12 +1929,12 @@ internal sealed partial class AtlasLive:Form {
     for(string line;(line=input.ReadLine())!=null;){
      int k=line.IndexOf('|');if(k<1||k>24||line.Length>460030){Send(new {error="OCR"});continue;}
      string mode=line.Substring(0,k);
-     if(mode!="--quest-photo"&&mode!="--quest-archive"&&mode!="--quest-window"&&mode!="--quest-scroll"&&mode!="--ocr"&&mode!="--wish-window"&&mode!="--wish-image"&&mode!="--wish-next"&&mode!="--wallet"&&mode!="--wallet-image"&&mode!="--wish-sample"&&mode!="--wallet-sample"){
+     if(mode!="--quest-advance"&&mode!="--quest-photo"&&mode!="--quest-archive"&&mode!="--quest-window"&&mode!="--quest-scroll"&&mode!="--ocr"&&mode!="--wish-window"&&mode!="--wish-image"&&mode!="--wish-next"&&mode!="--wallet"&&mode!="--wallet-image"&&mode!="--wish-sample"&&mode!="--wallet-sample"){
       Send(new {error="OCR"});continue;
      }
      using(var body=new StringReader(line.Substring(k+1)+"\n")){
       Console.SetIn(body);
-      int status=mode=="--quest-photo"?ReadOCR(true):mode=="--quest-archive"?ReadArchive23():mode.StartsWith("--quest-")?ReadQuest22(mode=="--quest-scroll"):mode=="--ocr"?ReadOCR():ReadWish(mode);
+      int status=mode=="--quest-photo"?ReadOCR(true):mode=="--quest-advance"?ReadArchive23(true):mode=="--quest-archive"?ReadArchive23():mode.StartsWith("--quest-")?ReadQuest22(mode=="--quest-scroll"):mode=="--ocr"?ReadOCR():ReadWish(mode);
       if(status==2||status==3)Send(new {error="OCR"});
       if(status!=0)engine=null;
       Console.SetIn(original);

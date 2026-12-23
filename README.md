@@ -2,6 +2,15 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.25.0 · LIVE 3.0 a Quest Helper 3.0
+
+- Quest Helper 3.0 · V Questy otevři Přehled oblastí. Uvidíš postup v regionech, návrhy dalších úkolů a odhad známých zbývajících Primogemů. Filtr Obrázková řešení obsahuje deset schémat. Přibyly české pokyny.
+- Questy → Rozpoznat v LIVE · Zapni čtení a spusť LIVE. Dvě shody jednoznačného anglického cíle zobrazí aktuální krok a známý bod. Ručně připnutý quest má přednost. Dokončení potvrzuješ sám.
+- Načíst dokončené · Zapni volitelné listování a nech kurzor na pravé šipce u regionu v Travel Logu nebo nad seznamem reputace. Při nejistotě pokračuj ručně. Story Quests ukazuj po stránkách.
+- LIVE 3.0 · Plynulejší pohyb, přesnější výběr pater a regionů, diagnostika v Navigaci a společné rozložení pro sběr a questy. Panel TCG na stejném monitoru má přednost.
+- Build Planner → Navigovat v LIVE · Trasa podle chybějících materiálů postavy. Po zapnutí čtení sběru se označí i jednoznačně rozpoznaný blízký bod mimo pořadí trasy.
+- Přání · Dvojí kontrola historie před otočením stránky a kontrola stabilních částek ve skenu zásob.
+
 ## 0.23.0 · Synchronizace dokončených questů
 
 - Questy · Načíst dokončené průběžně čte otevřené anglické nabídky Travel Log, Story Quest Collection a seznam úkolů u správce reputace. Spusť čtení v Atlasu, ve hře listuj a na každé obrazovce chvíli počkej.
