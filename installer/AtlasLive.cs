@@ -952,6 +952,20 @@ internal sealed partial class AtlasLive:Form {
  [StructLayout(LayoutKind.Sequential)] struct MouseData{public int x,y;public uint data,flags,time;public IntPtr extra;}
  [StructLayout(LayoutKind.Sequential)] struct MouseInput{public uint type;public MouseData mouse;}
  static MouseInput MouseButton(uint flags){return new MouseInput{mouse=new MouseData{flags=flags}};}
+ // Use an absolute mouse move in virtual desktop coordinates. This has no button flags.
+ // Windows can refuse it. A click is never sent unless we confirm the pointer and the arrow again.
+ static int InputCoord(int pos,int start,int pixels){
+  return (int)(((long)(pos-start)*65536+32768)/pixels);
+ }
+ static bool MoveForPage(Point target){
+  Rectangle screen=SystemInformation.VirtualScreen;
+  if(!screen.Contains(target)||screen.Width<=0||screen.Height<=0)return false;
+  MouseInput move=MouseButton(0x8000|0x4000|1);
+  move.mouse.x=InputCoord(target.X,screen.Left,screen.Width);
+  move.mouse.y=InputCoord(target.Y,screen.Top,screen.Height);
+  return SendInput(1,new[]{move},Marshal.SizeOf(typeof(MouseInput)))==1;
+ }
+ static bool OnArrow(Point cursor,Point hit){return Math.Abs(cursor.X-hit.X)<=2&&Math.Abs(cursor.Y-hit.Y)<=2;}
  static Native16 wishGraphics;
  static void EndWishCapture(){
   if(wishGraphics!=null){wishGraphics.Dispose();wishGraphics=null;}
@@ -975,13 +989,15 @@ internal sealed partial class AtlasLive:Form {
   using(var g=Graphics.FromImage(b))g.CopyFromScreen(a.Location,Point.Empty,a.Size,CopyPixelOperation.SourceCopy);
   return GetForegroundWindow()==w;
  }
- static Point BareNextButton(Bitmap b){
+ static Point BareNextButton(Bitmap b,bool hover=false){
   int w=b.Width,h=b.Height;
   // Only an isolated, right-facing chevron in the next-page position.
   // Left arrows, disabled low-contrast controls, numbers and borders are rejected.
   int left=(int)(w*.523),right=(int)(w*.62),top=(int)(h*.798),bottom=(int)(h*.934);
   var dark=new bool[right-left,bottom-top];
-  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++)dark[x-left,y-top]=Light(b.GetPixel(x,y))<176;
+  for(int y=top;y<bottom;y++)for(int x=left;x<right;x++){
+   var col=b.GetPixel(x,y);dark[x-left,y-top]=Light(col)<176||(hover&&col.R-col.B>48&&col.G-col.B>20&&col.B<166);
+  }
   Point answer=Point.Empty;
   for(int y=1;y<bottom-top-1;y++)for(int x=1;x<right-left-1;x++){
    if(!dark[x,y])continue;
@@ -1055,26 +1071,78 @@ internal sealed partial class AtlasLive:Form {
    return game.ToInt64()+"_"+origin.X+"_"+origin.Y+"_"+BitConverter.ToString(hash.ComputeHash(mem.ToArray())).Replace("-","");
   }
  }
- static bool NextPage(IntPtr w,Rectangle client,Rectangle area,Bitmap current,string expected){
-  if(String.IsNullOrEmpty(expected)||expected!=TableSignature(current,w,area.Location))return false;
-  Point arrow=NextButton(current);if(arrow.IsEmpty||GetForegroundWindow()!=w||!GameWindow(w))return false;
+ // Bind the one-use page request to this window, origin, dimensions and table.
+ // HDR dithering can change individual color values between consecutive captures.
+ // Compare the table (including its heading and dates) and page number, excluding the moving cursor.
+ sealed class PageFrame{
+  readonly IntPtr game;
+  readonly Point origin;
+  readonly Size size;
+  readonly byte[] pixels;
+  readonly long expires;
+  public readonly string token;
+  static byte[] Sample(Bitmap b){
+   int l=b.Width*18/100,r=b.Width*81/100,t=b.Height*18/100,d=b.Height*76/100;
+   int l2=b.Width*45/100,r2=b.Width*52/100,t2=b.Height*81/100,d2=b.Height*89/100;
+   var pixels=new byte[(r-l)*(d-t)+(r2-l2)*(d2-t2)];
+   int i=0;
+   var bits=b.LockBits(new Rectangle(0,0,b.Width,b.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+   try{
+    byte[] row=new byte[(r-l)*4];
+    for(int y=t;y<d2;y++){
+     if(y>=d&&y<t2)continue;
+     int x=y<d?l:l2,bytes=((y<d?r:r2)-x)*4;
+     Marshal.Copy(IntPtr.Add(bits.Scan0,y*bits.Stride+x*4),row,0,bytes);
+     for(int j=0;j<bytes;j+=4)pixels[i++]=(byte)((row[j+2]*3+row[j+1]*6+row[j])/10);
+    }
+   }finally{b.UnlockBits(bits);}
+   return pixels;
+  }
+  public PageFrame(Bitmap b,IntPtr w,Point p){
+   game=w;origin=p;size=b.Size;token=TableSignature(b,w,p);pixels=Sample(b);
+   expires=Stopwatch.GetTimestamp()+Stopwatch.Frequency*6;
+  }
+  public bool Matches(Bitmap b,IntPtr w,Point p,string expected){
+   if(game!=w||origin!=p||size!=b.Size||expected!=token||Stopwatch.GetTimestamp()>expires)return false;
+   byte[] now=Sample(b);
+   int high=0,mid=0;
+   for(int i=0;i<now.Length;i++){
+    int delta=Math.Abs(now[i]-pixels[i]);
+    if(delta>42&&++high>4)return false;
+    if(delta>14&&++mid>now.Length/2000)return false;
+   }
+   return true;
+  }
+ }
+ static PageFrame pendingPage;
+ static string NextPage(IntPtr w,Rectangle client,Rectangle area,Bitmap current,string expected){
+  var frame=pendingPage;pendingPage=null;
+  if(String.IsNullOrEmpty(expected)||frame==null)return "expired";
+  if(!frame.Matches(current,w,area.Location,expected))return "table";
+  Point arrow=NextButton(current);if(arrow.IsEmpty||GetForegroundWindow()!=w||!GameWindow(w))return "arrow";
   Point hit=new Point(area.Left+arrow.X,area.Top+arrow.Y),old;
-  if(Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w||!GetCursorPos(out old)||!SetCursorPos(hit.X,hit.Y))return false;
+  if(Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w)return "focus";
+  if(!GetCursorPos(out old))return "readcursor";
+  if(!OnArrow(old,hit)&&!MoveForPage(hit))return "move";
   try{
    Thread.Sleep(65);
    Point cursor;
    using(var latest=new Bitmap(area.Width,area.Height)){
     bool used;
-    if(!WishPixels(w,client,area,latest,out used)||expected!=TableSignature(latest,w,area.Location))return false;
+    if(!WishPixels(w,client,area,latest,out used))return "focus";
+    if(!frame.Matches(latest,w,area.Location,expected))return "changed";
     Point check=NextButton(latest);
-    if(check.IsEmpty||Math.Abs(check.X-arrow.X)>3||Math.Abs(check.Y-arrow.Y)>3)return false;
+    if(check.IsEmpty)check=BareNextButton(latest,true);
+    if(check.IsEmpty||Math.Abs(check.X-arrow.X)>3||Math.Abs(check.Y-arrow.Y)>3)return "hover";
    }
-   if(!GetCursorPos(out cursor)||cursor!=hit||Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w||GetForegroundWindow()!=w)return false;
+   if(!GetCursorPos(out cursor))return "readcursor";
+   if(!OnArrow(cursor,hit))return cursor==old?"fixed":"cursor";
+   if(Down(27)||Down(1)||Down(2)||WindowFromPoint(hit)!=w||GetForegroundWindow()!=w||!GameWindow(w))return "focus";
    var pair=new[]{MouseButton(2),MouseButton(4)};
    uint sent=SendInput(2,pair,Marshal.SizeOf(typeof(MouseInput)));
    if(sent==1)SendInput(1,new[]{pair[1]},Marshal.SizeOf(typeof(MouseInput)));
-   return sent==2;
-  }finally{Thread.Sleep(60);Point at;if(GetCursorPos(out at)&&at==hit&&GetForegroundWindow()==w)SetCursorPos(old.X,old.Y);}
+   return sent==2?"":"input";
+  }finally{Thread.Sleep(60);Point at;if(GetCursorPos(out at)&&OnArrow(at,hit)&&GetForegroundWindow()==w&&at!=old)SetCursorPos(old.X,old.Y);}
  }
  static void Wallet(Bitmap b){
   // Top right counters. No guessing whether a Fate is blue or pink, the selected
@@ -1093,6 +1161,10 @@ internal sealed partial class AtlasLive:Form {
   }
  }
  static int Check14(){
+  foreach(var width in new[]{1280,1920,2560,3840,5120,7680})
+   foreach(var x in new[]{0,1,width/3,width-1})
+    if((long)InputCoord(x-1920,-1920,width)*width/65536!=x)return 41;
+  if(OnArrow(new Point(99,76),new Point(96,76))||!OnArrow(new Point(96,76),new Point(96,77)))return 42;
   if(Marshal.SizeOf(typeof(MouseInput))!=(IntPtr.Size==8?40:28)||Marshal.OffsetOf(typeof(MouseInput),"mouse").ToInt32()!=IntPtr.Size)return 35;
   using(var b=new Bitmap(2275,1120))using(var g=Graphics.FromImage(b)){
    g.Clear(Color.White);
@@ -1113,7 +1185,12 @@ internal sealed partial class AtlasLive:Form {
    using(var p=new Pen(Color.White,7))g.DrawLines(p,new[]{new Point(825,705),new Point(836,716),new Point(825,727)});
    var pt=NextButton(b);
    if(Math.Abs(pt.X-830)>4||Math.Abs(pt.Y-716)>6)return 32;
-   var a=TableSignature(b,IntPtr.Zero,Point.Empty);g.FillRectangle(Brushes.Black,450,400,120,40);
+   var a=TableSignature(b,IntPtr.Zero,Point.Empty);
+   var frame=new PageFrame(b,IntPtr.Zero,Point.Empty);
+   using(var tint=new SolidBrush(Color.FromArgb(248,238,229)))g.FillRectangle(tint,450,400,120,40);
+   if(!frame.Matches(b,IntPtr.Zero,Point.Empty,a)||frame.Matches(b,IntPtr.Zero,new Point(1,0),a)||frame.Matches(b,IntPtr.Zero,Point.Empty,a+"0"))return 39;
+   g.FillRectangle(Brushes.Black,450,400,120,40);
+   if(frame.Matches(b,IntPtr.Zero,Point.Empty,a))return 40;
    if(a==TableSignature(b,IntPtr.Zero,Point.Empty))return 33;
   }
   using(var form=new AtlasLive())using(var bitmap=new Bitmap(330,120))using(var g=Graphics.FromImage(bitmap)){
@@ -1127,6 +1204,77 @@ internal sealed partial class AtlasLive:Form {
    form.photo.Dispose();form.photo=null;
   }
   return 0;
+ }
+ // Keep a small, in-memory crop for manual verification if Windows OCR omits the clock.
+ static string TimePreview(Bitmap b,Rectangle r){
+  using(var cell=b.Clone(r,PixelFormat.Format32bppArgb))
+  using(var stream=new MemoryStream()){
+   cell.Save(stream,ImageFormat.Jpeg);
+   return stream.Length>11500?"":Convert.ToBase64String(stream.ToArray());
+  }
+ }
+ static string ReadClock(Bitmap b,Rectangle r,Word word){
+  int top=Math.Max(r.Y,word.y-word.h/3),bottom=Math.Min(r.Bottom,word.y+word.h*4/3);
+  int x0=Math.Max(r.X,word.x-3),x1=r.Right;
+  if(bottom-top<8||x1-x0<40)return "";
+  var region=new Rectangle(x0,top,x1-x0,bottom-top);
+  int min=255,max=0;
+  var values=new int[region.Width,region.Height];
+  for(int x=0;x<region.Width;x++)for(int y=0;y<region.Height;y++){
+   int v=Light(b.GetPixel(x0+x,top+y));
+   min=Math.Min(min,v);max=Math.Max(max,v);values[x,y]=v;
+  }
+  if(max-min<15)return "";
+  foreach(int pct in new[]{52,35,67}){
+   var spans=new List<Rectangle>();
+   int start=-1,y0=region.Height,y1=0;
+   int cut=min+(max-min)*pct/100;
+   for(int x=0;x<=region.Width;x++){
+    int ink=0;
+    if(x<region.Width)for(int y=0;y<region.Height;y++)if(values[x,y]<cut){
+     ink++;y0=Math.Min(y0,y);y1=Math.Max(y1,y);
+    }
+    if(ink>0){
+     if(start<0)start=x;
+    }else if(start>=0){
+     if(y1-y0>=2)spans.Add(new Rectangle(start,y0,x-start,y1-y0+1));
+     start=-1;y0=region.Height;y1=0;
+    }
+   }
+   // YYYY-MM-DD HH:MM:SS. Skip the separators only if both are visibly smaller than digits.
+   if(spans.Count!=18)continue;
+   var chars=spans.GetRange(10,8);
+   int high=0;foreach(var c in chars)high=Math.Max(high,c.Height);
+   if(high<7||chars[2].Height>high*.88||chars[5].Height>high*.88)continue;
+   if(chars[2].Width>high*.50||chars[5].Width>high*.50)continue;
+   chars.RemoveAt(5);chars.RemoveAt(2);
+   if(chars.Exists(c=>c.Height<high*.76||c.Width>high))continue;
+   // Recognition improves when colons are replaced by small gaps and glyphs are a consistent size.
+   using(var strip=new Bitmap(280,76,PixelFormat.Format32bppArgb)){
+    using(var g=Graphics.FromImage(strip)){
+     g.Clear(Color.White);g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+     for(int i=0;i<6;i++){
+      var c=chars[i];
+      int dw=Math.Min(37,Math.Max(12,c.Width*48/c.Height));
+      g.DrawImage(b,new Rectangle(36+i*41-dw/2,14,dw,48),x0+c.X,top+c.Y,c.Width,c.Height,GraphicsUnit.Pixel);
+     }
+    }
+    var digits=Regex.Replace(Recognize(strip),@"\s+","");
+    if(Regex.IsMatch(digits,@"^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$"))
+     return digits.Substring(0,2)+":"+digits.Substring(2,2)+":"+digits.Substring(4);
+   }
+  }
+  return "";
+ }
+ static string ReadCell(Bitmap b,Rectangle region,int maxWidth){
+  var box=Rectangle.Intersect(new Rectangle(0,0,b.Width,b.Height),region);
+  if(box.Width<12||box.Height<8)return "";
+  using(var cell=b.Clone(box,PixelFormat.Format32bppArgb)){
+   int wide=Math.Min(maxWidth,cell.Width*2);
+   using(var scaled=new Bitmap(cell,wide,Math.Max(1,cell.Height*wide/cell.Width))){
+    return Recognize(scaled).Replace("\n"," ").Trim();
+   }
+  }
  }
  static void ReadHistory(Bitmap src,IntPtr game=default(IntPtr),Point origin=default(Point),bool graphicsUsed=false){
   double factor=Math.Min(2.4,Math.Min(2140.0/src.Width,2100.0/src.Height));
@@ -1159,8 +1307,22 @@ internal sealed partial class AtlasLive:Form {
    if(!words.Exists(wd=>Regex.IsMatch(wd.t,@"wish\b",RegexOptions.IgnoreCase))){Send(new {waiting=true,reason="table"});return;}
    // Read each date row separately. Repeated timestamps in ten-pulls often disappear from full-page OCR.
    var lines=new List<object>();
+   bool previewed=false;
    anchors.Sort((a,c)=>a.y.CompareTo(c.y));
    int previous=-100;
+   // Locate the four column centres in the grid, independently of the row OCR.
+   Word nameHead=words.Find(wd=>Regex.IsMatch(wd.t,@"^Name$",RegexOptions.IgnoreCase)&&wd.x<w*.51&&wd.y<h*.51);
+   Word timeHead=words.Find(wd=>Regex.IsMatch(wd.t,@"^Time$",RegexOptions.IgnoreCase)&&wd.x>w*.51&&wd.y<h*.51);
+   Word wishHead=nameHead==null?null:words.Find(wd=>Regex.IsMatch(wd.t,@"^Wish$",RegexOptions.IgnoreCase)&&wd.x>nameHead.x+nameHead.w&&Math.Abs(wd.y-nameHead.y)<nameHead.h);
+   Word itemHead=nameHead==null?null:words.Find(wd=>Regex.IsMatch(wd.t,@"^Item$",RegexOptions.IgnoreCase)&&wd.x<nameHead.x&&wd.x>nameHead.x-w*.095&&Math.Abs(wd.y-nameHead.y)<nameHead.h);
+   int nameCentre=itemHead==null?0:(itemHead.x+nameHead.x+nameHead.w)/2;
+   int nameRadius=wishHead==null?0:(int)((wishHead.x+wishHead.w-nameCentre)*.47);
+   bool grid=timeHead!=null&&itemHead!=null&&wishHead!=null&&nameRadius>w*.044&&nameRadius<w*.112;
+   int rowStep=(int)(h*.091);
+   for(int k=1;k<anchors.Count;k++){
+    int delta=anchors[k].y-anchors[k-1].y;
+    if(delta>=h*.047&&delta<rowStep)rowStep=delta;
+   }
    foreach(var word in anchors){
     if(lines.Count>=8||word.y-previous<Math.Max(9,word.h/2))continue;
     previous=word.y;
@@ -1191,11 +1353,46 @@ internal sealed partial class AtlasLive:Form {
        }
       }
      }
-     lines.Add(new {y=word.y,text=value});
+     // A wrapped Character Event Wish can end up between the name and the date.
+     // Re-read the name and timestamp separately without borrowing adjacent pixels.
+     string item="",stampText="",preview="";
+     if(grid&&word.x>nameCentre+nameRadius*2&&word.y>nameHead.y+nameHead.h){
+      int anchorY=word.y+word.h/2,cy=anchorY,half=Math.Max(word.h/2+3,(int)(rowStep*.49));
+      // The date can sit ABOVE the clock. Item Type is a single, vertically centred word.
+      var typeCell=words.Find(t=>t.x+t.w<nameCentre-nameRadius&&
+       Math.Abs(t.y+t.h/2-anchorY)<rowStep*.37&&Regex.IsMatch(t.t,@"^(Weapon|Character)$",RegexOptions.IgnoreCase));
+      if(typeCell!=null)cy=typeCell.y+typeCell.h/2;
+      item=ReadCell(b,new Rectangle(nameCentre-nameRadius,cy-half,2*nameRadius,2*half),760);
+      var received=words.Find(t=>t.x>timeHead.x&&Math.Abs(t.y-timeHead.y)<timeHead.h&&Regex.IsMatch(t.t,@"^Received$",RegexOptions.IgnoreCase));
+      int tx=received==null?word.x:(timeHead.x+received.x+received.w)/2;
+      int x=Math.Max(0,Math.Min(word.x-Math.Max(9,word.h),tx-(int)(w*.103)));
+      int end=Math.Min(w,received==null?word.x+(int)(w*.25):tx+(int)(w*.107));
+      stampText=ReadCell(b,new Rectangle(x,cy-half,end-x,2*half),1000);
+      // A separate line is sometimes centred further left than the date itself.
+      if(!Regex.IsMatch(stampText,@"\d\s*:\s*\d\d\s*:\s*\d\d")){
+       int cut=word.y+word.h, bottom=Math.Min(cy+half,anchorY+(int)(rowStep*.73));
+       if(typeCell==null)bottom=anchorY+(int)(rowStep*.71);
+       if(bottom-cut>word.h*.85){
+        string second=ReadCell(b,new Rectangle(x,cut,end-x,bottom-cut),880);
+        if(Regex.IsMatch(second,@"^\s*\d{1,2}\s*:\s*\d\s*\d\s*:\s*\d\s*\d\s*$"))
+         stampText=word.t+" "+second;
+       }
+      }
+      var r=Rectangle.Intersect(new Rectangle(0,0,w,h),new Rectangle(x,cy-half,end-x,2*half));
+      if(!r.IsEmpty&&!Regex.IsMatch(stampText+" "+value,@"\d\s*:\s*\d\d\s*:\s*\d\d")){
+       string clock=ReadClock(b,r,word);
+       if(clock!=""&&Regex.IsMatch(word.t,@"^20\d\d[-./]\d\d[-./]\d\d$"))stampText=word.t+" "+clock;
+       else if(!previewed){preview=TimePreview(b,r);previewed=true;}
+      }
+     }
+     lines.Add(new {y=word.y,text=value,item=item,stamp=stampText,preview=preview});
     }
    }
    string next=null;
-   if(game!=IntPtr.Zero&&lines.Count>0&&GetForegroundWindow()==game&&!NextButton(src).IsEmpty)next=TableSignature(src,game,origin);
+   pendingPage=null;
+   if(game!=IntPtr.Zero&&lines.Count>0&&GetForegroundWindow()==game&&!NextButton(src).IsEmpty){
+    pendingPage=new PageFrame(src,game,origin);next=pendingPage.token;
+   }
    int page=0;
    foreach(var item in words){
     if(item.y<h*.81||Math.Abs(item.x+item.w/2-w/2)>w*.055||!Regex.IsMatch(item.t,"^[1-9][0-9]{0,3}$"))continue;
@@ -1223,7 +1420,7 @@ internal sealed partial class AtlasLive:Form {
      else if(!WishPixels(w,client,a,b,out used)){Send(new {waiting=true,reason="focus"});return 0;}
      if(GetForegroundWindow()!=w){Send(new {waiting=true,reason="focus"});return 0;}
      if(mode=="--wallet")Wallet(b);
-     else if(mode=="--wish-next")Send(new {advanced=NextPage(w,client,a,b,expected)});
+     else if(mode=="--wish-next"){string why=NextPage(w,client,a,b,expected);Send(new {advanced=why=="",reason=why});}
      else ReadHistory(b,w,a.Location,used);
     }
    }else if(mode=="--wallet-sample"){

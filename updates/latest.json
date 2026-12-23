@@ -1,12 +1,11 @@
 {
-  "version": "0.20.1",
-  "size": 12305070,
-  "sha256": "2b92cafd843d96043982f36a7d866e5072162fe2ca6ef40c3ac8d1883c42458e",
+  "version": "0.20.6",
+  "size": 12312345,
+  "sha256": "f5c8baa58040b06505977b8563f045d5bb3bbcc39559a827fa75faf719b6dd0d",
   "notes": [
-    "Oprava čtení historie přání. Pro Permanent Wish vyber v Atlasu Standardní. Skener nově rozpozná i zalomené názvy a oddělené části data.",
-    "Skener snímá aktivní okno hry přes Windows Graphics Capture a před rozpoznáním textu upraví jas tabulky pro HDR. Při nedostupnosti použije záložní snímání.",
-    "Atlas rozliší čekání na okno hry, chybějící tabulku a nečitelné časy. Načtená přání před uložením zkontroluj.",
-    "Oprava listování na 64bitových Windows. Atlas rozpozná i samostatnou šipku a před kliknutím znovu ověří tabulku i polohu šipky."
+    "Skener historie nyní čte název předmětu, datum a čas samostatně. Při výpadku OCR zkusí zpracovat číslice samostatně a nečitelný čas zobrazí ke kontrole.",
+    "Opravené snímání při HDR a rozpoznání Permanent Wish. Pro tento banner vyber Standardní, pro Character Event Wish vyber Postavy.",
+    "Automatické listování toleruje malé změny jasu v HDR. Když nelze bezpečně kliknout, lze listovat ve hře bez opakovaného zapínání čtení. Před uložením zkontroluj přečtená přání v náhledu."
   ],
   "channel": "stable"
 }

@@ -2,6 +2,12 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.20.6 · Oprava čtení historie přání
+
+Otevři ve hře anglickou **Wish → History**. V Atlasu zvol **Přání → Načíst ze hry** a odpovídající banner. Pro **Character Event Wish** a **Character Event Wish-2** vyber **Postavy**, pro **Permanent Wish** vyber **Standardní**. Spusť čtení a přepni se do hry.
+
+Atlas čte název, datum a čas samostatně. Když rozpoznávání textu vynechá čas, zkusí přečíst jeho číslice zvlášť. Pokud se kurzor nedostane na ověřenou šipku, můžeš listovat přímo ve hře. Po návratu do Atlasu pokračuj přes **Ruční listování**. Před uložením zkontroluj pořadí, čas i vzácnost přání.
+
 ## 0.20.1 · Oprava čtení přání
 
 1. Ve hře otevři **Wish → History** v angličtině a nastav první stránku. Pro **Permanent Wish** zvol v Atlasu **Přání → Standardní**.
