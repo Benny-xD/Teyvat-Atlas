@@ -74,10 +74,10 @@ extern "C" __declspec(dllexport) int check_hdr(FillLut fn){
 struct Session {
     HWND window{};
     HMONITOR monitor{};
-    bool hdr=false;
+    bool hdr=false,history=false;
     UINT32 white=0;
     void refreshWhite(FillLut fn,bool first=false){
-        if(!hdr)return;
+        if(!hdr||history)return;
         UINT32 current=white_level(monitor);
         if(first||white!=current){
             if(!fn||fn(current,lut,sizeof(lut))!=1)throw hresult_invalid_argument();
@@ -94,7 +94,8 @@ struct Session {
     cap::Direct3D11CaptureFramePool pool{nullptr};
     cap::GraphicsCaptureSession session{nullptr};
     unsigned char lut[65536]{};
-    void start(HWND target,bool high,FillLut fn){
+    void start(HWND target,bool high,FillLut fn,bool wishes){
+        history=wishes;
         window=target;monitor=MonitorFromWindow(target,MONITOR_DEFAULTTONEAREST);hdr=high;probe=GetTickCount64();
         check_hresult(D3D11CreateDevice(nullptr,D3D_DRIVER_TYPE_HARDWARE,nullptr,D3D11_CREATE_DEVICE_BGRA_SUPPORT,
             nullptr,0,D3D11_SDK_VERSION,device.put(),nullptr,ctx.put()));
@@ -116,7 +117,7 @@ struct Session {
         try{if(session)session.Close();}catch(...){}
         try{if(pool)pool.Close();}catch(...){}
     }
-    int read(int x,int y,int cw,int ch,int stride,unsigned char* dest){
+    int read(int x,int y,int cw,int ch,int stride,unsigned char* dest,FillLut fn){
         auto frame=pool.TryGetNextFrame();
         if(!frame)return 0;
         if(auto newer=pool.TryGetNextFrame())frame=std::move(newer);
@@ -145,6 +146,25 @@ struct Session {
         ctx->CopySubresourceRegion(staging.get(),0,0,0,0,texture.get(),0,&box);
         D3D11_MAPPED_SUBRESOURCE map{};
         check_hresult(ctx->Map(staging.get(),0,D3D11_MAP_READ,0,&map));
+        // Wish History uses a large, nearly uniform pale panel. Derive its white
+        // point before conversion to 8 bits so highlights do not erase the dates.
+        if(history){
+            unsigned counts[201]={};unsigned n=0;
+            for(int j=ch/3;j<ch*3/4;j+=8){
+                auto row=(const HALF*)((const unsigned char*)map.pData+map.RowPitch*j);
+                for(int i=cw/4;i<cw*3/4;i+=8){
+                    float g=XMConvertHalfToFloat(row[i*4+1]);
+                    if(g>0 && g<20){++counts[std::min(200,int(g*16+.5f))];++n;}
+                }
+            }
+            unsigned total=0,bucket=0;
+            while(bucket<200 && (total+=counts[bucket])*5<n*4)++bucket;
+            UINT32 ref=std::max(1000u,std::min(12500u,(bucket*1060u+8)/16));
+            if(ref!=white){
+                if(!fn||fn(ref,lut,sizeof(lut))!=1){ctx->Unmap(staging.get(),0);return -1;}
+                white=ref;
+            }
+        }
         for(int i=0;i<ch;i++){
             auto row=(unsigned char*)map.pData+map.RowPitch*i;auto d=dest+stride*i;
             if(!hdr)std::memcpy(d,row,4*cw);
@@ -163,23 +183,29 @@ struct Session {
     }
 };
 static Session* live=nullptr;
-extern "C" __declspec(dllexport) int grab(HWND window,int x,int y,int w,int h,int stride,unsigned char* dest,FillLut fn){
+static int grab_impl(HWND window,int x,int y,int w,int h,int stride,unsigned char* dest,FillLut fn,bool wishes){
     try{
         if(!window||GetForegroundWindow()!=window){delete live;live=nullptr;return -1;}
-        if(!dest||w<=0||h<=0||w>2400||h>2400||stride<4*w||stride>20000)return -1;
+        if(!dest||w<=0||h<=0||w>(wishes?8192:2400)||h>(wishes?4800:2400)||stride<4*w||stride>32768)return -1;
         HMONITOR monitor=MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST);
-        bool recheck=!live||live->window!=window||monitor!=live->monitor||GetTickCount64()-live->probe>3000;
+        bool recheck=!live||live->history!=wishes||live->window!=window||monitor!=live->monitor||GetTickCount64()-live->probe>3000;
         if(recheck){
-            bool hdr=hdr_monitor(window);
-            if(!live||live->window!=window||live->monitor!=monitor||hdr!=live->hdr){
+            bool hdr=wishes||hdr_monitor(window);
+            if(!live||live->window!=window||live->monitor!=monitor||hdr!=live->hdr||live->history!=wishes){
                 delete live;live=nullptr;
                 if(!cap::GraphicsCaptureSession::IsSupported())return -1;
-                live=new Session();live->start(window,hdr,fn);
+                live=new Session();live->start(window,hdr,fn,wishes);
             }else live->refreshWhite(fn);
             live->probe=GetTickCount64();
         }
-        int result=live->read(x,y,w,h,stride,dest);
+        int result=live->read(x,y,w,h,stride,dest,fn);
         if(result<0){delete live;live=nullptr;}
         return result;
     }catch(...){delete live;live=nullptr;return -1;}
+}
+extern "C" __declspec(dllexport) int grab(HWND window,int x,int y,int w,int h,int stride,unsigned char* dest,FillLut fn){
+    return grab_impl(window,x,y,w,h,stride,dest,fn,false);
+}
+extern "C" __declspec(dllexport) int grab_wish(HWND window,int x,int y,int w,int h,int stride,unsigned char* dest,FillLut fn){
+    return grab_impl(window,x,y,w,h,stride,dest,fn,true);
 }

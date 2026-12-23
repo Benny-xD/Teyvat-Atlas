@@ -2,6 +2,12 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.20.1 · Oprava čtení přání
+
+1. Ve hře otevři **Wish → History** v angličtině a nastav první stránku. Pro **Permanent Wish** zvol v Atlasu **Přání → Standardní**.
+2. Vyber **Načíst ze hry → Načíst automaticky**, přepni se do okna hry a nech tabulku viditelnou. Skener používá přímé snímání okna s úpravou jasu pro HDR a záložní snímání z obrazovky.
+3. Atlas zkontroluje tabulku i šipku před každým otočením stránky. Pokud je potřeba, pokračuj ručním listováním nebo vyber snímky. Před uložením zkontroluj účet, banner, časy a počet řádků.
+
 ## Teyvat Atlas 0.20.0
 
 ### TCG Helper · beta

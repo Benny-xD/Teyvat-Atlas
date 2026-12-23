@@ -32,7 +32,7 @@ sealed class Native16 : IDisposable {
    }
   }
  }
- public Native16(bool tracking){
+ public Native16(bool tracking,bool wishes=false){
   path=Path.Combine(Path.GetTempPath(),"Atlas16-"+Guid.NewGuid().ToString("N")+".dll");
   try{
    using(var data=Embedded(tracking)){
@@ -54,7 +54,7 @@ sealed class Native16 : IDisposable {
     colors=new Native16(true);
     fill=GetProcAddress(colors.library,"atlas_hdr");
     if(fill==IntPtr.Zero)throw new EntryPointNotFoundException("atlas_hdr");
-    grab=(Grab)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"grab"),typeof(Grab));
+    grab=(Grab)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,wishes?"grab_wish":"grab"),typeof(Grab));
    }
   }catch{Dispose();throw;}
  }

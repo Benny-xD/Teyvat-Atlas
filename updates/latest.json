@@ -1,17 +1,12 @@
 {
-  "version": "0.20.0",
-  "size": 12299966,
-  "sha256": "7f2f2fc277c176807b81d9929406a7128d35a0b9fddc855429bfb428f2e9853a",
+  "version": "0.20.1",
+  "size": 12305070,
+  "sha256": "2b92cafd843d96043982f36a7d866e5072162fe2ca6ef40c3ac8d1883c42458e",
   "notes": [
-    "TCG Helper spustíš přímo v Atlasu. Volitelné čtení obrazovky odhaduje stav duelu a překrytí ukáže, kam kliknout. Tahy vždy provádíš sám.",
-    "Rozpoznávání TCG je v betě. Nejlépe funguje s anglickým rozhraním hry. Odhady můžeš opravit ručně a upravit kalibraci.",
-    "LIVE vyhledá polohu na pevné i otáčivé minimapě. Teleport, přechod mezi světy a podzemní patra ověřuje ve více snímcích.",
-    "Snímání přes Windows Graphics Capture podporuje HDR, limit 30 nebo 60 snímků za sekundu a záložní režim GDI. V navigaci uvidíš skutečnou rychlost.",
-    "Mapa vykresluje značky ve výřezu. Trasy zohledňují teleporty a radar s fotografiemi přenáší méně dat.",
-    "Doplněk Atlas-Mapy umožní porovnat a přenést značky mezi offline mapou a podporovanými webovými mapami. Zápis na web vyžaduje potvrzení.",
-    "Skener přání kontroluje návaznost čitelných čísel stránek. U Primogemů a Fate čeká na shodu dvou snímků.",
-    "Výběr týmu a Build Score lépe zohledňují statistiky a roli postavy. Kalkulačka porovná vybrané pasivní schopnosti a podmíněné rezonance.",
-    "Neúplná synchronizace chrání dříve načtené údaje. Přehled a plánování používají odhad Resinu. Každý profil si pamatuje vlastní záložku a filtry."
+    "Oprava čtení historie přání. Pro Permanent Wish vyber v Atlasu Standardní. Skener nově rozpozná i zalomené názvy a oddělené části data.",
+    "Skener snímá aktivní okno hry přes Windows Graphics Capture a před rozpoznáním textu upraví jas tabulky pro HDR. Při nedostupnosti použije záložní snímání.",
+    "Atlas rozliší čekání na okno hry, chybějící tabulku a nečitelné časy. Načtená přání před uložením zkontroluj.",
+    "Oprava listování na 64bitových Windows. Atlas rozpozná i samostatnou šipku a před kliknutím znovu ověří tabulku i polohu šipky."
   ],
   "channel": "stable"
 }
