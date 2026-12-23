@@ -2,6 +2,15 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.21.0 · Wish 2.0 a výzvy
+
+- Wish 2.0 ukazuje odhad šance na 5★ při dalším tahu, do deseti přání a za vlastní zásoby. Posuvníkem si vybereš počet tahů. Záruku po odhadnuté prohře na banneru postav můžeš opravit ve Statistikách.
+- U Primogemů a obou druhů Fate vidíš zdroj a čas. Chybějící údaje mají pomlčku. Přesné počty z importu doplní zásoby, při chybějícím zůstatku v HoYoLABu použij Sken zásob na obrazovce Wish.
+- Čtení přání lépe pozná čas i u okraje tabulky. Prázdný čas mezi dvěma shodnými časy na stejné stránce Atlas předvyplní ke kontrole. Ostatní můžeš po ověření doplnit hromadně.
+- Spiral Abyss má vlastní kartu s postupem z profilu a návrhy týmů. Theater Helper nabízí prosincový plán včetně obtížnosti Lunar, zkušebních postav, výběru náhradníků a evidence dějství.
+- V deníku questů můžeš sloučit postup ze snímků anglického deníku, ze seznamu názvů nebo přes JSON mezi počítači se stejným UID. Před uložením zkontroluj výběr.
+- Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy.
+
 ## 0.20.7 · Čtení času v historii přání
 
 Pokud skener rozpozná předmět a datum, ale chybí čas, ponechá přání ve žlutém řádku v náhledu. Čtení se pozastaví. Podle výřezu zadej čas včetně sekund. Můžeš napsat i šest číslic bez dvojteček. Zkontroluj řádky a pokračuj na další stránce.

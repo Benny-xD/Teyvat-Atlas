@@ -1207,11 +1207,20 @@ internal sealed partial class AtlasLive:Form {
  }
  // Keep a small, in-memory crop for manual verification if Windows OCR omits the clock.
  static string TimePreview(Bitmap b,Rectangle r){
-  using(var cell=b.Clone(r,PixelFormat.Format32bppArgb))
-  using(var stream=new MemoryStream()){
-   cell.Save(stream,ImageFormat.Jpeg);
-   return stream.Length>11500?"":Convert.ToBase64String(stream.ToArray());
+  // Budget 8,000 base64 characters for each of the eight possible rows.
+  // Keep the entire cell and shrink it only when the encoded crop is large.
+  using(var cell=b.Clone(r,PixelFormat.Format32bppArgb)){
+   int width=cell.Width,height=cell.Height;
+   for(int step=0;step<12;step++){
+    using(var stream=new MemoryStream()){
+     if(step==0)cell.Save(stream,ImageFormat.Jpeg);
+     else using(var scaled=new Bitmap(cell,width,height))scaled.Save(stream,ImageFormat.Jpeg);
+     if(stream.Length<=6000)return Convert.ToBase64String(stream.ToArray());
+    }
+    width=Math.Max(1,width*4/5);height=Math.Max(1,height*4/5);
+   }
   }
+  return "";
  }
  static string ClockDigits(string raw){
   // This is used only on six isolated glyphs from the time column.
@@ -1231,6 +1240,21 @@ internal sealed partial class AtlasLive:Form {
    min=Math.Min(min,v);max=Math.Max(max,v);values[x,y]=v;
   }
   if(max-min<15)return "";
+  // The crop can extend across the table's outer rule and scrollbar. A full
+  // height vertical rule after the date is not a digit. Exclude it and the
+  // darker background beyond it before calculating the text threshold.
+  for(int x=Math.Max(30,word.h*5);x<region.Width;x++){
+   int hi=0;
+   for(int y=0;y<region.Height;y++)hi=Math.Max(hi,values[x,y]);
+   if(hi>max-14)continue;
+   region.Width=x;
+   min=255;max=0;
+   for(int u=0;u<x;u++)for(int y=0;y<region.Height;y++){
+    min=Math.Min(min,values[u,y]);max=Math.Max(max,values[u,y]);
+   }
+   break;
+  }
+  if(max-min<15||region.Width<40)return "";
   foreach(int pct in new[]{52,35,67}){
    var spans=new List<Rectangle>();
    int start=-1,y0=region.Height,y1=0;
@@ -1269,6 +1293,9 @@ internal sealed partial class AtlasLive:Form {
    if(!colons)continue;
    chars.RemoveAt(5);chars.RemoveAt(2);
    if(chars.Exists(c=>c.Height<high*.68||c.Width>high*1.12))continue;
+   // A degraded glyph can be a different valid number at one scale.
+   // Require two matching reads of this cell before accepting a time.
+   string first="",second="";
    for(int attempt=0;attempt<3;attempt++){
     int size=attempt==0?48:attempt==1?34:52;
     int pitch=attempt==0?41:attempt==1?26:42;
@@ -1290,7 +1317,9 @@ internal sealed partial class AtlasLive:Form {
       }
      }
      var clock=ClockDigits(Recognize(strip));
-     if(clock!="")return clock;
+     if(clock=="")continue;
+     if(clock==first||clock==second)return clock;
+     if(first=="")first=clock;else second=clock;
     }
    }
   }
@@ -1337,7 +1366,6 @@ internal sealed partial class AtlasLive:Form {
    if(!words.Exists(wd=>Regex.IsMatch(wd.t,@"wish\b",RegexOptions.IgnoreCase))){Send(new {waiting=true,reason="table"});return;}
    // Read each date row separately. Repeated timestamps in ten-pulls often disappear from full-page OCR.
    var lines=new List<object>();
-   int previewRoom=65000;
    anchors.Sort((a,c)=>a.y.CompareTo(c.y));
    int previous=-100;
    // Locate the four column centres in the grid, independently of the row OCR.
@@ -1385,7 +1413,7 @@ internal sealed partial class AtlasLive:Form {
      }
      // A wrapped Character Event Wish can end up between the name and the date.
      // Re-read the name and timestamp separately without borrowing adjacent pixels.
-     string item="",stampText="",preview="";
+     string item="",stampText="",preview="",clock="";
      if(grid&&word.x>nameCentre+nameRadius*2&&word.y>nameHead.y+nameHead.h){
       int anchorY=word.y+word.h/2,cy=anchorY,half=Math.Max(word.h/2+3,(int)(rowStep*.49));
       // The date can sit ABOVE the clock. Item Type is a single, vertically centred word.
@@ -1409,16 +1437,15 @@ internal sealed partial class AtlasLive:Form {
        }
       }
       var r=Rectangle.Intersect(new Rectangle(0,0,w,h),new Rectangle(x,cy-half,end-x,2*half));
-      if(!r.IsEmpty&&!Regex.IsMatch(stampText+" "+value,@"\d\s*:\s*\d\d\s*:\s*\d\d")){
-       string clock=ReadClock(b,r,word);
-       if(clock!=""&&Regex.IsMatch(word.t,@"^20\d\d[-./]\d\d[-./]\d\d$"))stampText=word.t+" "+clock;
-       else if(previewRoom>0){
-        string image=TimePreview(b,r);
-        if(image.Length<=previewRoom){preview=image;previewRoom-=image.Length;}
-       }
+      if(r.Width>0&&r.Height>0){
+       // The parser can reject a seemingly complete OCR result. Keep this
+       // row's own crop available even when native OCR saw a clock.
+       preview=TimePreview(b,r);
+       if(!Regex.IsMatch(stampText,@"\b20\d\d[-./]\d\d[-./]\d\d\s+(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d\b"))
+        clock=ReadClock(b,r,word);
       }
      }
-     lines.Add(new {y=word.y,text=value,item=item,stamp=stampText,preview=preview});
+     lines.Add(new {y=word.y,text=value,item=item,stamp=stampText,clock=clock,preview=preview});
     }
    }
    string next=null;
