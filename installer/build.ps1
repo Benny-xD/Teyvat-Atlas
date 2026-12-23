@@ -11,7 +11,7 @@ node .\ikona.cjs "$stage\Atlas.ico"
 if ($LASTEXITCODE -ne 0){throw 'Icon creation failed'}
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 "/win32icon:$stage\Atlas.ico" "/out:$stage\TeyvatAtlas.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll .\AtlasPC.cs
 if ($LASTEXITCODE -ne 0){throw 'Desktop build failed'}
-Copy-Item -LiteralPath '.\start.mjs','.\assets','.\Atlas-HoYoLAB' -Destination $stage -Recurse
+Copy-Item -LiteralPath '.\start.mjs','.\assets','.\Atlas-HoYoLAB','.\Atlas-Mapy' -Destination $stage -Recurse
 if (@(Get-ChildItem -LiteralPath "$stage\assets" -File -Recurse -Filter '*.png').Count -lt 22){throw 'Incomplete artwork'}
 $sdkVersion='1.0.3537.50'
 nuget install Microsoft.Web.WebView2 -Version $sdkVersion -Source 'https://api.nuget.org/v3/index.json' -OutputDirectory "$here\sdk" -NonInteractive -DirectDownload
@@ -24,13 +24,7 @@ Copy-Item -LiteralPath "$sdk\runtimes\win-x64\native\WebView2Loader.dll" -Destin
 Copy-Item -LiteralPath "$sdk\LICENSE.txt" -Destination "$stage\WebView2-LICENSE.txt"
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$stage\Atlas.ico" "/out:$stage\AtlasChronicle.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/reference:$stage\Microsoft.Web.WebView2.Core.dll" "/reference:$stage\Microsoft.Web.WebView2.WinForms.dll" /resource:Atlas-HoYoLAB\prenos.js,Chronicle.js .\HoYoLAB.cs
 if ($LASTEXITCODE -ne 0){throw 'Chronicle build failed'}
-$winMeta=Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\UnionMetadata'
-$winmd=Get-ChildItem -LiteralPath $winMeta -Directory | Where-Object { $_.Name -match '^10\.\d+\.\d+\.\d+$' } |
- Sort-Object { [version]$_.Name } -Descending | ForEach-Object { Join-Path $_.FullName 'Windows.winmd' } |
- Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if (-not $winmd) { throw 'Windows SDK 10 is required for local OCR.' }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/reference:$winmd" /reference:System.Runtime.WindowsRuntime.dll /reference:System.Runtime.dll /reference:System.Runtime.InteropServices.WindowsRuntime.dll /target:winexe /platform:x64 /optimize+ /codepage:65001 "/win32icon:$stage\Atlas.ico" "/out:$stage\AtlasLive.exe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll .\AtlasLive.cs
-if ($LASTEXITCODE -ne 0){throw 'Live build failed'}
+if (!(Test-Path -LiteralPath "$stage\AtlasLive.exe")){throw 'Missing signed LIVE payload'}
 $nodeSource='https://nodejs.org/dist'
 $releases=Invoke-RestMethod "$nodeSource/index.json" -MaximumRetryCount 3 -TimeoutSec 60
 $ver=($releases | Where-Object { $_.version -match '^v24\.\d+\.\d+$' -and $_.lts -and $_.files -contains 'win-x64-zip' } | Select-Object -First 1).version
@@ -70,6 +64,10 @@ if($app.ExitCode -ne 0){throw "First startup failed $($app.ExitCode)"}
 $qa=Join-Path $env:RUNNER_TEMP 'chronicle-result.json'
 $test=Start-Process -FilePath "$dest\AtlasLive.exe" -ArgumentList '--check' -RedirectStandardOutput $qa -PassThru -Wait -WindowStyle Hidden
 if($test.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).ok){throw 'Live check failed'}
+$tcg=Start-Process -FilePath "$dest\AtlasLive.exe" -ArgumentList '--tcg-check' -RedirectStandardOutput $qa -PassThru -Wait -WindowStyle Hidden
+if($tcg.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).ok){throw 'TCG overlay check failed'}
+if((Get-Content -LiteralPath "$dest\Atlas-Mapy\manifest.json" -Raw | ConvertFrom-Json).version -ne $v){throw 'Wrong map extension version'}
+Write-Output 'PASS LIVE, TCG and map extension'
 $test=Start-Process -FilePath "$dest\AtlasChronicle.exe" -ArgumentList '--check' -RedirectStandardOutput $qa -PassThru -Wait -WindowStyle Hidden
 if($test.ExitCode -ne 0 -or !(Get-Content -LiteralPath $qa -Raw | ConvertFrom-Json).ok){throw 'Chronicle check failed'}
 if ($env:GITHUB_REF -like 'refs/heads/build/windows-*') {

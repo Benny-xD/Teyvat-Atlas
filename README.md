@@ -2,6 +2,25 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## Teyvat Atlas 0.20.0
+
+### TCG Helper · beta
+
+1. V postranní nabídce otevři **TCG Helper**. Najdeš ho také přes **Ctrl + K**. Vyber **Nový duel** a zkontroluj ceny svých akcí.
+2. Zapni **Automaticky počítat**, **Ukázat, kam kliknout** a překrytí. Hru otevři v okně nebo bez okrajů. Navigaci LIVE můžeš nechat vypnutou.
+3. Zlatý kroužek navrhuje další krok. Před kliknutím ověř element kostek, energii a efekty karet. Rozhodnutí i kliknutí jsou na tobě.
+4. **Ctrl + Shift + H** schová nebo zobrazí panel. **Ctrl + Shift + X** ho vypne.
+
+Rozpoznávání zpracovává obraz aktivního okna hry na počítači. Pro čtení fáze duelu je vhodná angličtina. Znak **~** označuje odhad nebo poslední známou hodnotu. Pokud nesedí poloha čísel, použij **Doladit podle snímku**. Počty lze opravit ručně. Testy rozpoznávání proběhly na zkušebních snímcích. Přesnost v živých duelech se může lišit.
+
+### LIVE, mapa a přenos značek
+
+- LIVE sleduje pevnou i otáčivou minimapu, po ztrátě polohy ji vyhledá znovu a ověřuje přechody mezi světy i patry. V ovládání můžeš přepnout limit snímání na 30 nebo 60 snímků za sekundu. Skutečnou rychlost uvidíš v navigaci.
+- Ve Windows jsou dostupné snímání přes Windows Graphics Capture s převodem HDR a záložní režim GDI. Část sledování využívá [Genshin Helper](https://github.com/tuanminh26596/Genshin-helper) pod [licencí MIT](installer/live16/LICENSE-Helper.txt).
+- Volitelný doplněk **Atlas-Mapy** najdeš po nové instalaci pod ikonou Atlasu u hodin. Po aktualizaci ze starší verze si můžeš [stáhnout doplněk jako ZIP](https://github.com/Benny-xD/Teyvat-Atlas/raw/v0.20.0/updates/Atlas-Mapy-0.20.0.zip) a rozbalit ho.
+- V Chrome nebo Edge otevři správu rozšíření, zapni vývojářský režim a přes **Načíst rozbalené** vyber složku s manifestem. V tomtéž prohlížeči otevři jednu kartu Atlasu na **LIVE → Propojení** a podporovanou mapu (HoYoLAB, AppSample nebo Kongying). Zkontroluj svět a náhled změn před potvrzením. Pro samostatné okno Atlasu lze použít přenos souborem JSON.
+- Práce s místní mapou je rychlejší, plánování tras zohledňuje teleporty. Aktualizace také vylepšuje skenování přání, výběr týmů a hodnocení výbavy. Při neúplné obnově profilu zůstávají dříve načtené údaje zachované.
+
 ## Přání a LIVE ve verzi 0.14.0
 
 - V **Přání** vyber typ banneru. Nech ve hře otevřenou první stránku anglické historie **Wish → History** v okně bez okrajů. Zastav navigaci LIVE. V Atlasu zvol **Načíst ze hry → Načíst automaticky** a vrať se do hry. Atlas rozpoznává text lokálně a kliká na šipku další stránky vybraného banneru. Nech myš v klidu. Přepnutím z okna hry nebo podržením Esc čtení přerušíš. Pro další typ banneru postup zopakuj.

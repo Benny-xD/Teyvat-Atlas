@@ -93,6 +93,7 @@ internal class AtlasPC:Form {
         menu.Items.Add("Výchozí prohlížeč",null,(s,e)=>ShowAtlas(true,false));
         menu.Items.Add("Aktualizace aplikace",null,(s,e)=>{if(done)Launch(false,false,true);});
         menu.Items.Add("Složka doplňku HoYoLAB",null,(s,e)=>Process.Start(new ProcessStartInfo(Path.Combine(Root,"Atlas-HoYoLAB")){UseShellExecute=true}));
+        menu.Items.Add("Složka doplňku Atlas-Mapy",null,(s,e)=>Process.Start(new ProcessStartInfo(Path.Combine(Root,"Atlas-Mapy")){UseShellExecute=true}));
         menu.Items.Add("Správa aplikace",null,(s,e)=>ShowWindow());
         menu.Items.Add("Ukončit Atlas",null,(s,e)=>{ending=true;Close();});
         tray=new NotifyIcon(){Text="Teyvat Atlas",Icon=Icon,ContextMenuStrip=menu,Visible=true};

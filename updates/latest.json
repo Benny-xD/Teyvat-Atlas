@@ -1,13 +1,17 @@
 {
-  "version": "0.14.0",
-  "size": 11786727,
-  "sha256": "2fcc8fc7aa72fb22a051906ec1a4b311fcdfebb3ef022267bde11d00712dd905",
+  "version": "0.20.0",
+  "size": 12299966,
+  "sha256": "7f2f2fc277c176807b81d9929406a7128d35a0b9fddc855429bfb428f2e9853a",
   "notes": [
-    "Přání umějí z anglické historie ve hře číst vybraný banner a automaticky přecházet na další rozpoznanou stránku. Po kontrole potvrď uložení do svého profilu.",
-    "Sken zásob přečte Primogemy a počet Fate ze hry nebo ze snímku. Zkontroluj typ přání a čísla.",
-    "Statistiky ukazují průměrné pity a bilanci 50/50 podle označených výsledků. Simulátor odhaduje šanci na zvolenou postavu do konce banneru.",
-    "V LIVE → Překrytí nastav polohu, velikost a krytí radaru, navigace, šipky a fotografie. Automatická kalibrace hledá minimapu i po změně rozlišení.",
-    "Aktualizace obsahuje součást Atlas LIVE pro Windows. Při čtení historie ukonči navigaci LIVE. Pokud Atlas nerozpozná šipku, zkontroluj poslední stránku nebo pokračuj ručně."
+    "TCG Helper spustíš přímo v Atlasu. Volitelné čtení obrazovky odhaduje stav duelu a překrytí ukáže, kam kliknout. Tahy vždy provádíš sám.",
+    "Rozpoznávání TCG je v betě. Nejlépe funguje s anglickým rozhraním hry. Odhady můžeš opravit ručně a upravit kalibraci.",
+    "LIVE vyhledá polohu na pevné i otáčivé minimapě. Teleport, přechod mezi světy a podzemní patra ověřuje ve více snímcích.",
+    "Snímání přes Windows Graphics Capture podporuje HDR, limit 30 nebo 60 snímků za sekundu a záložní režim GDI. V navigaci uvidíš skutečnou rychlost.",
+    "Mapa vykresluje značky ve výřezu. Trasy zohledňují teleporty a radar s fotografiemi přenáší méně dat.",
+    "Doplněk Atlas-Mapy umožní porovnat a přenést značky mezi offline mapou a podporovanými webovými mapami. Zápis na web vyžaduje potvrzení.",
+    "Skener přání kontroluje návaznost čitelných čísel stránek. U Primogemů a Fate čeká na shodu dvou snímků.",
+    "Výběr týmu a Build Score lépe zohledňují statistiky a roli postavy. Kalkulačka porovná vybrané pasivní schopnosti a podmíněné rezonance.",
+    "Neúplná synchronizace chrání dříve načtené údaje. Přehled a plánování používají odhad Resinu. Každý profil si pamatuje vlastní záložku a filtry."
   ],
   "channel": "stable"
 }

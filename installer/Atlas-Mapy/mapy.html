@@ -1,0 +1,14 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><title>Teyvat Atlas</title>
+<style>body{width:315px;margin:0;background:#191c36;color:#fff4d8;font:14px/1.5 "Segoe UI";padding:18px}h2{font:700 23px Georgia;color:#ffe4ae;margin:3px 0 6px}p{color:#dfdaee}button,select{display:block;width:100%;border:1px solid #9a8ab0;background:#34365b;color:inherit;font:inherit;border-radius:10px;padding:10px;margin:10px 0}button{cursor:pointer;font-weight:600}button:first-of-type{background:#ffdf99;color:#2d2034}button:disabled{opacity:.55}output{color:#bff3dd}button[hidden]{display:none}#confirm{background:#ffdf99;color:#2d2034}summary{cursor:pointer;color:#ffe4ae}input{width:100%;margin:10px 0}output{display:block;white-space:pre-line;margin-top:8px;overflow-wrap:anywhere}body{max-height:545px;overflow:auto}button,select{margin:6px 0;padding:7px}p{margin:6px 0}h2{font-size:20px}</style>
+<h2>Teyvat Atlas</h2><p id="subtitle">Otevři interaktivní mapu HoYoLAB, AppSample nebo Kongying. Načítá se pouze vybraný svět.</p>
+<select aria-label="Svět" id="world"><option value="2">Teyvat</option><option value="7">Enkanomiya</option><option value="9">Podzemí Propasti</option><option value="34">Sea of Bygone Eras</option><option value="36">Ancient Sacred Mountain</option><option value="37">Temple of Space</option><option value="40">Frostmoon</option></select>
+<button id="send">Přenést postup do Atlasu</button><button id="pins">Přenést katalog do Atlasu</button><button id="file">Uložit postup jako JSON</button><button id="own">Stáhnout vlastní značky a poznámky</button>
+<details open><summary>Z Atlasu na tuto mapu</summary>
+<p>Otevři v Atlasu LIVE → Propojení. Doplněk přidá jen nové shody. Na Kongyingu se ukládají do tohoto prohlížeče.</p>
+<button id="preview">Náhled z Atlasu</button>
+<details><summary>Přenést uložený export</summary>
+<input type="file" id="input" accept=".json,application/json"><button id="review">Zkontrolovat JSON</button></details>
+<button id="undo">Vrátit poslední přenos…</button></details>
+<output id="result" aria-live="polite">Pro přímý přenos nech otevřenou jednu kartu Atlasu.</output>
+<button id="confirm" hidden>Potvrdit přidání</button>
+<script src="prevody.js"></script><script src="sync.js"></script><script src="mapy.js"></script></html>

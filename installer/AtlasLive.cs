@@ -37,7 +37,7 @@ using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 
-internal sealed class AtlasLive:Form {
+internal sealed partial class AtlasLive:Form {
  [StructLayout(LayoutKind.Sequential)] struct RECT {public int left,top,right,bottom;}
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
@@ -46,6 +46,14 @@ internal sealed class AtlasLive:Form {
  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint mods,uint key);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
+ static bool dpiSet;
+ static void InitDpi(){
+  if(dpiSet)return;
+  dpiSet=true;
+  try{if(SetProcessDpiAwarenessContext(new IntPtr(-4)))return;}catch(EntryPointNotFoundException){}
+  SetProcessDPIAware();
+ }
  protected override bool ShowWithoutActivation {get{return true;}}
  protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x080800A0;return p;}}
  static readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=540000};
@@ -54,12 +62,14 @@ internal sealed class AtlasLive:Form {
   try{var data=Encoding.UTF8.GetBytes(json.Serialize(o)+"\n");output.Write(data,0,data.Length);output.Flush();}catch{Application.Exit();}
  }
  internal sealed class Cmd {
+  public bool wgc {get;set;}public int hz {get;set;}
   public int[] pieces {get;set;}
+  public bool sameRadar {get;set;}public bool samePhoto {get;set;}
   public string kind {get;set;}public string radar {get;set;}public string photo {get;set;}
   public bool discreet {get;set;}public string[] padKeys {get;set;}public bool wheel {get;set;}public int[] dock {get;set;}public bool controller {get;set;}public bool hdr {get;set;}
   public string[] keys {get;set;} public double[] crop {get;set;}
   public string layout {get;set;}public bool autoMap {get;set;}public bool loot {get;set;}public string hud {get;set;} public double? turn {get;set;}public int range {get;set;}
-  public double[][] route {get;set;} public bool map {get;set;}public int seq {get;set;}
+  public double[][] route {get;set;} public bool map {get;set;}public int seq {get;set;}public int world {get;set;}
  }
  
  
@@ -229,7 +239,7 @@ internal sealed class AtlasLive:Form {
   if(!Visible)return;
   var dt=t-motionAt;
   if(dt>195)return;
-  double u=Math.Min(1,dt/136.0);
+  double u=Math.Min(1,dt/Math.Max(16.0,frameMs*1.05));
   if(turn.HasValue){
    rendered=initialTurn+(((turn.Value-initialTurn)%360+540)%360-180)*u*(2-u);
    if(layers[2]!=null&&layers[2].Visible)layers[2].Invalidate();
@@ -247,10 +257,10 @@ internal sealed class AtlasLive:Form {
  }
  void PaintRadar(Graphics g,Rectangle dest){
   double dt=clock.ElapsedMilliseconds-motionAt;
-  if(previous==null||dt>=136){g.DrawImage(radar,dest);return;}
+  if(previous==null||dt>=Math.Max(16,frameMs)){g.DrawImage(radar,dest);return;}
   g.DrawImage(previous,dest);
   using(var attr=new ImageAttributes()){
-   var m=new ColorMatrix();m.Matrix33=Math.Min(1f,(float)dt/136);
+   var m=new ColorMatrix();m.Matrix33=Math.Min(1f,(float)dt/Math.Max(16,frameMs));
    attr.SetColorMatrix(m);
    g.DrawImage(radar,dest,0,0,radar.Width,radar.Height,GraphicsUnit.Pixel,attr);
   }
@@ -258,8 +268,53 @@ internal sealed class AtlasLive:Form {
 
  Bitmap radar,photo;double[][] route;
  string layout="custom";bool automatic;double? turn;int distance;
- readonly System.Windows.Forms.Timer pulse=new System.Windows.Forms.Timer{Interval=140};
+ readonly System.Windows.Forms.Timer pulse=new System.Windows.Forms.Timer{Interval=120};
+ Native16 directionOnly;
+ long priorStamp=-1000, retryDirection;
+ double lastCone=-1;
+ Native16 graphics; long retryGraphics;int emptyFrames,frameMs=16;bool wantedGraphics;string source16="";
+ [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint period);
+ [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
+ bool preciseClock;
+ void TrackingClock(bool on){
+  if(on&&!preciseClock&&frameMs<=33)preciseClock=timeBeginPeriod(1)==0;
+  if(!on&&preciseClock){timeEndPeriod(1);preciseClock=false;}
+ }
+ void Report16(string backend){
+  if(source16==backend)return;source16=backend;Send(new {backend=backend});
+ }
+ bool Screen16(Bitmap src,Rectangle rect,Rectangle a,long now){
+  if(wantedGraphics&&now>=retryGraphics){
+   try{
+    if(graphics==null)graphics=new Native16(false);
+    int status=graphics.Read(game,rect,a,src);
+    if(status>0){emptyFrames=0;Report16(status==2?"WGC HDR":"WGC");return true;}
+    if(status==0&&++emptyFrames<7)return false;
+    graphics.Reset();retryGraphics=now+(status==-2?1200:10000);
+   }catch{if(graphics!=null)graphics.Dispose();graphics=null;retryGraphics=now+30000;}
+   emptyFrames=0;
+  }
+  if(!InGame())return false;
+  using(var g=Graphics.FromImage(src))g.CopyFromScreen(a.Location,Point.Empty,a.Size,CopyPixelOperation.SourceCopy);
+  Report16("GDI");return true;
+ }
  readonly Stopwatch clock=Stopwatch.StartNew();
+ int motionSeq=-2,motionWidth,viewWorld=2;
+ double scaleHint;long scaleStamp=-1000;
+ // A Windows Forms timer alone loses a whole period whenever an ACK arrives
+ // just after its tick. Wake once at the absolute deadline, after the ACK.
+ // Keep pulse as a low-frequency watchdog. No work queues up behind the matcher.
+ System.Threading.Timer nextCapture;
+ double nextDue;
+ void ScheduleCapture(){
+  if(!active||frameMs>33||IsDisposed||Disposing)return;
+  if(nextCapture==null)nextCapture=new System.Threading.Timer(delegate(object state){
+   try{BeginInvoke((Action)delegate{if(active&&!waiting&&!Disposing&&!IsDisposed)Tick(null,EventArgs.Empty);});}
+   catch(InvalidOperationException){}
+  },null,System.Threading.Timeout.Infinite,System.Threading.Timeout.Infinite);
+  int due=(int)Math.Ceiling(nextDue-clock.Elapsed.TotalMilliseconds);
+  nextCapture.Change(Math.Max(1,Math.Min(120,due)),System.Threading.Timeout.Infinite);
+ }
  long lastInput,lastDraw,lastShot;int seq;bool waiting=false,big=false,active=false,alarm=false;
  string[] keys;double[] crop;IntPtr game=IntPtr.Zero;
  static readonly string[] actions={"mark","undo","radar","photo","map","next","stop","floor","detour","backSection","nextSection","pauseRoute","focus","enlarge","reduce","lockFloor","release","leave","hud","swap","diagnosis","guideNext","layoutEdit"};
@@ -271,7 +326,7 @@ internal sealed class AtlasLive:Form {
   Bounds=new Rectangle(-5000,-5000,2,2);
   Shown+=delegate{if(demo)return;Hide();pulse.Tick+=Tick;pulse.Start();motion.Tick+=Animate;motion.Start();
    var reader=new Thread(Read){IsBackground=true};reader.Start();Send(new {ready=true,mode="radar13"});};
-  FormClosing+=delegate{Unbind();pulse.Stop();motion.Stop();if(radar!=null)radar.Dispose();if(previous!=null)previous.Dispose();if(photo!=null)photo.Dispose();
+  FormClosing+=delegate{if(nextCapture!=null){nextCapture.Dispose();nextCapture=null;}TrackingClock(false);if(graphics!=null)graphics.Dispose();if(directionOnly!=null)directionOnly.Dispose();Unbind();pulse.Stop();motion.Stop();if(radar!=null)radar.Dispose();if(previous!=null)previous.Dispose();if(photo!=null)photo.Dispose();
    if(tray!=null){tray.Visible=false;tray.Dispose();}if(menu!=null)menu.Dispose();if(compassIcon!=null)compassIcon.Dispose();};
  }
  void Read(){
@@ -295,7 +350,7 @@ internal sealed class AtlasLive:Form {
   if(c.kind=="stop"){Close();return;}
   if(c.kind=="start"){
    if(c.keys==null||(c.keys.Length!=actions.Length&&c.keys.Length!=7)||c.crop==null||c.crop.Length!=3){Close();return;}
-   controller=c.controller;hdr=c.hdr;
+   controller=c.controller;hdr=c.hdr;wantedGraphics=c.wgc;frameMs=c.hz==30?33:c.hz==60?16:140;
    if(c.padKeys!=null&&c.padKeys.Length==4)padKeys=c.padKeys;
    discreet14=c.discreet;if(c.discreet&&!SetWindowDisplayAffinity(Handle,17))Send(new {captureFailed=true});
    try{StartTray();}catch{Send(new {trayFailed=true});}
@@ -303,12 +358,17 @@ internal sealed class AtlasLive:Form {
   }
   if(c.kind=="draw"&&c.map==big&&active&&c.seq==seq){
    waiting=false;booting=false;lastDraw=lastInput;
+   if(c.world>0&&c.world!=viewWorld){motionSeq=-2;viewWorld=c.world;scaleStamp=-1000;}
    pieces=c.pieces!=null&&c.pieces.Length==16?c.pieces:null;
    if(!adjusting&&c.dock!=null&&c.dock.Length==3)dock=c.dock;
-   if(previous!=null)previous.Dispose();previous=radar;radar=Decode(c.radar);
+   if(previous!=null){previous.Dispose();previous=null;}
+   if(!c.sameRadar){
+    previous=radar;radar=Decode(c.radar);
+    if(radar==null&&previous!=null){previous.Dispose();previous=null;}
+   }
    initialTurn=turn.HasValue?rendered:(c.turn??0);motionAt=clock.ElapsedMilliseconds;
-   if(photo!=null)photo.Dispose();photo=Decode(c.photo);
-   route=c.route;hud=c.hud;turn=c.turn;distance=c.range;ShowFrame();
+   if(!c.samePhoto){if(photo!=null)photo.Dispose();photo=Decode(c.photo);}
+   route=c.route;hud=c.hud;turn=c.turn;distance=c.range;ShowFrame();ScheduleCapture();
   }
  }
  bool HasContent(){return big?(route!=null&&route.Length>0)||!String.IsNullOrEmpty(hud):radar!=null||photo!=null||turn.HasValue||!String.IsNullOrWhiteSpace(hud);}
@@ -410,11 +470,11 @@ internal sealed class AtlasLive:Form {
  ZoomProbe probe;int lastW,lastN,positives,negatives;
  long probeAt;bool manualMap;
  void SetMap(bool on){
-  big=on;waiting=false;seq++;Hide();Send(new {action="map",map=big});
+  big=on;waiting=false;seq++;nextDue=0;Hide();Send(new {action="map",map=big});ScheduleCapture();
  }
  void ProbeMap(Rectangle rect,long now){
-  if(!automatic||now<probeAt)return;
-  probeAt=now+230;
+  if((!automatic&&!big)||now<probeAt)return;
+  probeAt=now+(big?72:230);
   double s=Math.Min(rect.Width/2560.0,rect.Height/1440.0);
   int n=Math.Max(15,(int)Math.Round(s*31));
   int width=(int)Math.Ceiling(141*s),height=(int)Math.Ceiling(286*s);
@@ -427,7 +487,14 @@ internal sealed class AtlasLive:Form {
    if(!InGame())return;
    using(var g=Graphics.FromImage(b))g.CopyFromScreen(left,top,0,0,b.Size,CopyPixelOperation.SourceCopy);
    if(!InGame())return;
-   hit=probe.Matches(b);
+   if(big){
+    try{
+     if(graphics==null&&directionOnly==null)directionOnly=new Native16(true);
+     scaleHint=(graphics??directionOnly).ReadSlider(b,rect,left,top,viewWorld);scaleStamp=now;
+    }catch{scaleHint=0;}
+   }
+   if(!automatic)return;
+   hit=big&&scaleHint>0||probe.Matches(b);
   }
   positives=hit?Math.Min(2,positives+1):0;negatives=hit?0:Math.Min(3,negatives+1);
   if(manualMap){if(big?positives>=2:negatives>=3)manualMap=false;return;}
@@ -531,15 +598,16 @@ internal sealed class AtlasLive:Form {
   }
  }
  CameraCone camera;
- static byte[] Gray(Bitmap bmp,byte[] features=null){
+ static byte[] Gray(Bitmap bmp,byte[] features=null,byte[] bgr=null){
   var pixels=new byte[112*112];var data=bmp.LockBits(new Rectangle(0,0,112,112),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
   try{
    var line=new byte[448];
    for(int y=0;y<112;y++){Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),line,0,line.Length);
     for(int x=0;x<112;x++){int i=x*4,k=y*112+x,r=line[i+2],g=line[i+1],b=line[i];
      pixels[k]=(byte)((b+g*6+r*3)/10);
+     if(bgr!=null){bgr[k*3]=(byte)b;bgr[k*3+1]=(byte)g;bgr[k*3+2]=(byte)r;}
      if(features!=null){
-      // gh-cv/minimap_clean.rs. Only two classification bits leave the capture process.
+      // gh-cv/minimap_clean.rs. Mask for Atlas. The 112 px crop goes only to the local matcher.
       int hi=Math.Max(b,Math.Max(g,r)),lo=Math.Min(b,Math.Min(g,r));
       if((hi>=210&&hi-lo<=38)||(b>=175&&g>=175&&r<=125&&Math.Max(b,g)-r>=75))features[k]|=1;
       if(lo>217&&hi-lo<32)features[k]|=4;
@@ -579,7 +647,14 @@ internal sealed class AtlasLive:Form {
  static Rectangle LocateCircle(Bitmap thumb){
   int w=thumb.Width,h=thumb.Height;
   var pixels=new int[w*h];
-  for(int y=0;y<h;y++)for(int x=0;x<w;x++)pixels[y*w+x]=Light(thumb.GetPixel(x,y));
+  var data=thumb.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  try{
+   var row=new byte[w*4];
+   for(int y=0;y<h;y++){
+    Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,row.Length);
+    for(int x=0;x<w;x++){int i=x*4;pixels[y*w+x]=(row[i+2]*3+row[i+1]*6+row[i])/10;}
+   }
+  }finally{thumb.UnlockBits(data);}
   var offsets=new int[32,3];int best=0;Rectangle winner=Rectangle.Empty;
   for(int r=36;r<=63;r++){
    for(int k=0;k<32;k++){
@@ -604,7 +679,7 @@ internal sealed class AtlasLive:Form {
  Rectangle FindMini(Rectangle win,long now){
   if(lastSize!=win.Size){lastSize=win.Size;lockCrop=lastGuess=Rectangle.Empty;repeats=misses=0;nextCal=0;}
   if(now>=nextCal&&InGame()){
-   nextCal=now+(lockCrop.IsEmpty?1200:7000);
+   nextCal=now+(lockCrop.IsEmpty?580:misses>0?1400:7000);
    double k=Math.Min(win.Width/1920.0,win.Height/1080.0)*2;
    var region=new Rectangle(win.X,win.Y,(int)Math.Round(244*k),(int)Math.Round(160*k));
    Rectangle guess=Rectangle.Empty;
@@ -620,8 +695,10 @@ internal sealed class AtlasLive:Form {
    if(!guess.IsEmpty){
     repeats=(!lastGuess.IsEmpty&&Math.Abs(guess.Left-lastGuess.Left)<=5&&Math.Abs(guess.Top-lastGuess.Top)<=5&&Math.Abs(guess.Width-lastGuess.Width)<=6)?repeats+1:1;
     lastGuess=guess;misses=0;
-    if(repeats>=2)lockCrop=new Rectangle((int)Math.Round(guess.X*k),(int)Math.Round(guess.Y*k),(int)Math.Round(guess.Width*k),(int)Math.Round(guess.Width*k));
-    else nextCal=now+1200;
+    if(repeats>=2){
+     var candidate=new Rectangle((int)Math.Round(guess.X*k),(int)Math.Round(guess.Y*k),(int)Math.Round(guess.Width*k),(int)Math.Round(guess.Width*k));
+     if(lockCrop.IsEmpty||Math.Abs(candidate.X-lockCrop.X)>k*2||Math.Abs(candidate.Y-lockCrop.Y)>k*2||Math.Abs(candidate.Width-lockCrop.Width)>k*3)lockCrop=candidate;
+    }else nextCal=now+520;
    }else{repeats=0;if(++misses>=3)lockCrop=Rectangle.Empty;}
    Send(new {calibrated=!lockCrop.IsEmpty,screenW=win.Width,screenH=win.Height,mx=lockCrop.X,my=lockCrop.Y,diameter=lockCrop.Width});
   }
@@ -702,20 +779,26 @@ internal sealed class AtlasLive:Form {
   if(keys==null)return;
   var w=GetForegroundWindow();if(atlas!=IntPtr.Zero&&w!=atlas){UnregisterHotKey(Handle,329);atlas=IntPtr.Zero;}RECT r;var loc=new Point();
   if((game!=w&&!GameWindow(w))||w==IntPtr.Zero||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.bottom<400||r.right<640){
-   if(active){CompleteDock(false);Hide();Unbind();if(w==atlas&&keys.Length>19)RegisterBinding(19,null);active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
+   if(active){priorStamp=-1000;TrackingClock(false);if(graphics!=null)graphics.Reset();pulse.Interval=120;source16="";emptyFrames=0;CompleteDock(false);Hide();Unbind();if(w==atlas&&keys.Length>19)RegisterBinding(19,null);active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
    return;
   }
   if(game!=w||!active){
-   game=w;active=true;lastDraw=0;booting=false;alarm=false;manualMap=false;positives=negatives=0;probeAt=0;Unbind();Bind();Send(new {idle=false});
+   game=w;active=true;TrackingClock(true);pulse.Interval=frameMs<=33?120:frameMs;nextDue=0;lastDraw=0;lastShot=-1000;retryGraphics=0;booting=false;alarm=false;manualMap=false;positives=negatives=0;probeAt=0;Unbind();Bind();Send(new {idle=false});
   }
   var rect=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
-  if(Bounds!=rect)Bounds=rect;
+  if(Bounds!=rect){
+   Bounds=rect;
+   if(Visible){SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);DrawLayers();Invalidate();}
+  }
   if(lastDraw==0||now-lastDraw>2200){
    if(!booting){booting=true;turn=null;route=null;if(radar!=null){radar.Dispose();radar=null;}if(photo!=null){photo.Dispose();photo=null;}}
    hud=big?"Atlas LIVE · Hledám herní mapu":"Atlas LIVE · Hledám polohu";ShowFrame();
   }
   try{ProbeMap(rect,now);}catch{automatic=false;Send(new {probeFailed=true});}
-  if(waiting&&now-lastShot<6500)return;
+  if(waiting&&now-lastShot<6000)return;
+  // Limit capture even if a redraw or a short timer quantum wakes us early.
+  if(frameMs<=33&&clock.Elapsed.TotalMilliseconds+.5<nextDue){ScheduleCapture();return;}
+  if(big&&now-lastShot<75){nextDue=lastShot+75;ScheduleCapture();return;}
   CheckLoot(rect,now);
   var a=!big&&layout=="auto"?FindMini(rect,now):Area(rect,crop,big,layout);
   if(!rect.Contains(a)||a.Height<40||a.Width>2400){if(!alarm)Send(new {error="crop"});alarm=true;return;}
@@ -723,17 +806,38 @@ internal sealed class AtlasLive:Form {
    using(var src=new Bitmap(a.Width,a.Height))
    using(var thumb=new Bitmap(112,112,PixelFormat.Format32bppArgb)){
     if(!InGame())return;
-    using(var g=Graphics.FromImage(src))g.CopyFromScreen(a.Location,Point.Empty,a.Size,CopyPixelOperation.SourceCopy);
-    if(!InGame())return;
+    if(!Screen16(src,rect,a,now)||!InGame())return;
     using(var g=Graphics.FromImage(thumb)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(src,new Rectangle(0,0,112,112));}
     waiting=true;lastShot=now;
-    var flags=new byte[112*112];var gray=Gray(thumb,flags);if(hdr)Contrast(gray);
-    double? cone=null;
+    double period=big?80.0:frameMs==16?1000.0/60:frameMs==33?1000.0/30:frameMs;
+    nextDue=Math.Max(now+period*.85,Math.Min(now+period,nextDue+period));
+    var flags=new byte[112*112];var bgr=big?null:new byte[112*112*3];var gray=Gray(thumb,flags,bgr);if(hdr&&source16!="WGC HDR")Contrast(gray);
+    double? cone=null;double quality=0,body=-1,bodyQuality=0;int method=0;
     if(!big&&src.Width<=1024){
-     if(camera==null||camera.Size!=src.Width)camera=new CameraCone(src.Width);
-     cone=camera.Read(src);
+     if(now>=retryDirection){
+      try{
+       if(graphics==null&&directionOnly==null)directionOnly=new Native16(true);
+       double deg;
+       method=(graphics??directionOnly).Direction(src,now-priorStamp<350?lastCone:-1,out deg,out quality,out body,out bodyQuality);
+       if(method>0)cone=deg;
+       if(method==2){priorStamp=now;lastCone=deg;}
+      }catch{retryDirection=now+30000;priorStamp=-1000;}
+     }
+     if(now<retryDirection){
+      if(camera==null||camera.Size!=src.Width)camera=new CameraCone(src.Width);
+      cone=camera.Read(src);method=cone.HasValue?1:0;quality=cone.HasValue?.65:0;
+     }
+    }else priorStamp=-1000;
+    double[] mapMotion=null;
+    if(big){
+     try{
+      if(graphics==null&&directionOnly==null)directionOnly=new Native16(true);
+      var cur=Cursor.Position;
+      mapMotion=(graphics??directionOnly).MapMotion(src,motionSeq!=seq||motionWidth!=src.Width,cur.X-a.X,cur.Y-a.Y,viewWorld,now-scaleStamp<160?scaleHint:0);
+      motionSeq=seq+1;motionWidth=src.Width;
+     }catch{motionSeq=-2;}
     }
-    Send(new {frame=Convert.ToBase64String(gray),features=Convert.ToBase64String(flags),cone=cone,seq=++seq,map=big});
+    Send(new {delta15=true,needImage=booting,mapMotion=mapMotion,frame=Convert.ToBase64String(gray),features=Convert.ToBase64String(flags),bgr=bgr==null?null:Convert.ToBase64String(bgr),cone=cone,coneQuality=quality,coneMethod=method,body=body,bodyQuality=bodyQuality,seq=++seq,map=big});
    }
   }catch{if(!alarm)Send(new {error="capture"});alarm=true;Hide();}
  }
@@ -806,9 +910,10 @@ internal sealed class AtlasLive:Form {
  }
  // Windows OCR works locally. No screenshots are stored.
  sealed class Word{public string t;public int x,y,w,h;}
+ [ThreadStatic] static Windows.Media.Ocr.OcrEngine engine;
  static string Recognize(Bitmap b,List<Word> words=null){
-  var o=Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"))??Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages();
-  if(o==null)throw new InvalidOperationException();
+  var o=engine??Windows.Media.Ocr.OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"))??Windows.Media.Ocr.OcrEngine.TryCreateFromUserProfileLanguages();
+  if(o==null)throw new InvalidOperationException();engine=o;
   using(var stream=new MemoryStream()){
    b.Save(stream,ImageFormat.Png);stream.Position=0;
    using(var ra=System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(stream)){
@@ -983,7 +1088,12 @@ internal sealed class AtlasLive:Form {
    }
    string next=null;
    if(game!=IntPtr.Zero&&lines.Count>0&&GetForegroundWindow()==game&&!NextButton(src).IsEmpty)next=TableSignature(src,game,origin);
-   Send(new {width=w,height=h,words=words,lines=lines,next=next});
+   int page=0;
+   foreach(var item in words){
+    if(item.y<h*.81||Math.Abs(item.x+item.w/2-w/2)>w*.055||!Regex.IsMatch(item.t,"^[1-9][0-9]{0,3}$"))continue;
+    if(page!=0){page=0;break;}page=Int32.Parse(item.t);
+   }
+   Send(new {width=w,height=h,words=words,lines=lines,page=page,next=next});
   }
  }
  static int ReadWish(string mode){
@@ -991,7 +1101,7 @@ internal sealed class AtlasLive:Form {
    if(mode=="--wish-window"||mode=="--wish-next"||mode=="--wallet"){
     var expected=mode=="--wish-next"?Console.ReadLine():null;
     if(Down(27)){Send(new {cancelled=true});return 0;}
-    SetProcessDPIAware();
+    InitDpi();
     IntPtr w=GetForegroundWindow();RECT r;var loc=new Point();
     if(!GameWindow(w)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true});return 0;}
     int width=Math.Min(r.right,(int)(r.bottom*1.82));
@@ -1039,7 +1149,7 @@ internal sealed class AtlasLive:Form {
   }catch{Send(new {error="OCR"});return 4;}
  }
  static int TestOverlay(bool display){
-  SetProcessDPIAware();Application.EnableVisualStyles();
+  InitDpi();Application.EnableVisualStyles();
   using(var form=new AtlasLive()){
    form.demo=true;form.Bounds=new Rectangle(0,0,800,540);
    form.hud="Teyvat Atlas · Test překrytí\nRadar a navigace jsou aktivní";
@@ -1069,7 +1179,41 @@ internal sealed class AtlasLive:Form {
    Send(new {ok=true,mode="overlay131"});return 0;
   }
  }
+ // One local stdin channel per scanning session. Frames never persist on disk.
+ static int ScanLoop(){
+  var original=Console.In;
+  try{
+   using(var input=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8)){
+    for(string line;(line=input.ReadLine())!=null;){
+     int k=line.IndexOf('|');if(k<1||k>24||line.Length>460030){Send(new {error="OCR"});continue;}
+     string mode=line.Substring(0,k);
+     if(mode!="--ocr"&&mode!="--wish-window"&&mode!="--wish-image"&&mode!="--wish-next"&&mode!="--wallet"&&mode!="--wallet-image"&&mode!="--wish-sample"&&mode!="--wallet-sample"){
+      Send(new {error="OCR"});continue;
+     }
+     using(var body=new StringReader(line.Substring(k+1)+"\n")){
+      Console.SetIn(body);
+      int status=mode=="--ocr"?ReadOCR():ReadWish(mode);
+      if(status==2||status==3)Send(new {error="OCR"});
+      if(status!=0)engine=null;
+      Console.SetIn(original);
+     }
+    }
+   }
+  }finally{Console.SetIn(original);engine=null;}
+  return 0;
+ }
  [STAThread] static int Main(string[] args){
+  if(args.Length==1&&args[0]=="--tcg-image")return InspectDuel();
+  if(args.Length==1&&args[0]=="--tcg-check")return CardPanel.Check();
+  if(args.Length==1&&args[0]=="--tcg"){
+   InitDpi();using(var panel=new CardPanel())panel.Run();return 0;
+  }
+  if(args.Length==1&&args[0]=="--match16"){try{using(var match=new Native16(true))return match.Run();}catch{return 16;}}
+  if(args.Length==1&&args[0]=="--check16"){
+   try{using(var match=new Native16(true))using(var cap=new Native16(false)){cap.Reset();if(!cap.CheckHDR())return 17;Send(new {native=true,hdrCurve=true,mode="atlas160",helper="gh514-fsm",hybrid="gh-cv-514",worldCV="gh-world-514"});return 0;}}
+   catch(Exception e){Console.Error.WriteLine(e.Message);return 16;}
+  }
+  if(args.Length==1&&args[0]=="--scan-session")return ScanLoop();
   if(args.Length==1&&args[0]=="--check14"){int code=Check14();if(code==0)code=CheckCircle();Send(new {mode="atlas140",code=code});return code;}
   if(args.Length==1&&(args[0]=="--wallet"||args[0]=="--wallet-image"||args[0]=="--wallet-sample"||args[0]=="--wish-next"||args[0]=="--wish-window"||args[0]=="--wish-image"||args[0]=="--wish-sample"))return ReadWish(args[0]);
   if(args.Length==1&&(args[0]=="--overlay-check"||args[0]=="--overlay-demo"))return TestOverlay(args[0]=="--overlay-demo");
@@ -1100,11 +1244,22 @@ internal sealed class AtlasLive:Form {
     b.SetPixel(0,0,Color.White);b.SetPixel(1,0,Color.FromArgb(78,159,156));Gray(b,bits);
     if(bits[0]!=5||bits[1]!=2)return 9;
    }
-   foreach(int n in new int[]{146,218,292}){
+   using(var probeCV=new Native16(true))
+   using(var strip=new Bitmap(141,286)){
+    var rect=new Rectangle(0,0,2560,1440);
+    using(var g=Graphics.FromImage(strip))g.Clear(Color.White);
+    if(probeCV.ReadSlider(strip,rect,24,577,2)!=0)return 21;
+    using(var g=Graphics.FromImage(strip))using(var t=Pattern(31))g.DrawImageUnscaled(t,40,127);
+    double scale=probeCV.ReadSlider(strip,rect,24,577,2);
+    if(!(scale>1.0&&scale<1.24))return 22;
+   }
+   using(var nativeCone=new Native16(true))
+   foreach(int n in new int[]{110,146,218,292}){
+    double hdg,confidence,body,bodyQuality;
     var cone=new CameraCone(n);
     using(var b=new Bitmap(n,n)){
      using(var g=Graphics.FromImage(b))g.Clear(Color.DarkSeaGreen);
-     if(cone.Read(b).HasValue)return 10;
+     if(cone.Read(b).HasValue||nativeCone.Direction(b,-1,out hdg,out confidence,out body,out bodyQuality)!=0)return 10;
      foreach(int yaw in new int[]{0,90,183,277,353}){
       for(int y=0;y<n;y++)for(int x=0;x<n;x++){
        double dx=x+.5-n*.5,dy=y+.5-n*.5;
@@ -1112,6 +1267,7 @@ internal sealed class AtlasLive:Form {
        double alpha=Math.Abs(d)<45?Math.Max(0,.32-.46*Math.Sqrt(dx*dx+dy*dy)/n):0;
        b.SetPixel(x,y,Color.FromArgb(65+(int)(190*alpha),130+(int)(125*alpha),94+(int)(161*alpha)));
       }
+      if(nativeCone.Direction(b,-1,out hdg,out confidence,out body,out bodyQuality)==0||Math.Abs((hdg-yaw+540)%360-180)>4||confidence<=0||confidence>1)return 18;
       double? angle=cone.Read(b);
       if(!angle.HasValue||Math.Abs((angle.Value-yaw+540)%360-180)>4)return 11;
      }
@@ -1122,6 +1278,6 @@ internal sealed class AtlasLive:Form {
    Send(new {ok=true,mode="radar13"});return 0;
   }
   if(args.Length!=1||args[0]!="--live")return 1;
-  SetProcessDPIAware();Application.EnableVisualStyles();Application.Run(new AtlasLive());return 0;
+  InitDpi();Application.EnableVisualStyles();Application.Run(new AtlasLive());return 0;
  }
 }
