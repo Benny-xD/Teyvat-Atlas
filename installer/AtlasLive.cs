@@ -1572,6 +1572,9 @@ internal sealed partial class AtlasLive:Form {
  [STAThread] static int Main(string[] args){
   if(args.Length==1&&args[0]=="--tcg-image")return InspectDuel();
   if(args.Length==1&&args[0]=="--tcg-check")return CardPanel.Check();
+  if(args.Length==1&&args[0]=="--tcg-preview"){
+   try{InitDpi();return CardPanel.Preview();}catch{return 4;}
+  }
   if(args.Length==1&&args[0]=="--tcg"){
    InitDpi();using(var panel=new CardPanel())panel.Run();return 0;
   }

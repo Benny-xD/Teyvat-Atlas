@@ -344,7 +344,7 @@ internal sealed partial class AtlasLive {
     Point at=At(rect.Size,pos);
     var box=new Rectangle(rect.X+at.X-side/2,rect.Y+at.Y-side/2,side,side);
     if(pointer.Bounds!=box)pointer.Bounds=box;
-    if(!pointer.Visible)pointer.Show();
+    if(!pointer.Visible){pointer.Show();SetWindowPos(pointer.Handle,new IntPtr(-1),0,0,0,0,0x0053);}
    }else if(pointer!=null&&pointer.Visible)pointer.Hide();
    if(analyzing||now<nextSample||rect.Width>7680||rect.Height>4320)return;
    nextSample=now+525;

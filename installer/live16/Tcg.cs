@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using System.Collections.Generic;
@@ -12,7 +13,7 @@ using System.Web.Script.Serialization;
 internal sealed partial class AtlasLive {
  // TCG owns its capture lifetime. Hotkeys apply only to the foreground game.
  internal sealed class DuelView {
-  public bool auto {get;set;} public bool hints {get;set;} public int epoch {get;set;}
+  public bool otherDisplay {get;set;} public bool auto {get;set;} public bool hints {get;set;} public int epoch {get;set;}
   public Coach coach {get;set;} public int[][] places {get;set;}
   public int round {get;set;} public int dice {get;set;}
   public int hand {get;set;} public int deck {get;set;}
@@ -27,7 +28,71 @@ internal sealed partial class AtlasLive {
   readonly List<int> bound=new List<int>();
   DuelView view;
   bool running,linked,registered;
-  string failed="";
+  string failed="",lastPanel="";
+  [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h,uint key,byte alpha,uint flags);
+  [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int StyleOf(IntPtr h,int index);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT bounds);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint relation);
+  long nextRaise;
+  static bool AheadOf(IntPtr panel,IntPtr game){
+   // Walk from this window towards the top. Do not query titles or pixels.
+   if(game==IntPtr.Zero||game==panel)return true;
+   for(int i=0;i<256;i++){
+    panel=GetWindow(panel,3);
+    if(panel==IntPtr.Zero)return true;
+    if(panel==game)return false;
+   }
+   return true;
+  }
+  bool Present(Rectangle rect,IntPtr game){
+   bool changed=Bounds!=rect||!Visible;
+   if(Bounds!=rect)Bounds=rect;
+   if(!Visible)Show();
+   long now=visionClock.ElapsedMilliseconds;
+   if(changed||now>=nextRaise||!IsWindowVisible(Handle)||!AheadOf(Handle,game)){
+    // Even at alpha 255 a layered window must have initialized attributes.
+    byte opacity=(byte)Math.Round(Math.Min(100,Math.Max(40,view.alpha))*255.0/100.0);
+    if(!SetLayeredWindowAttributes(Handle,0,opacity,2))return false;
+    if(!SetWindowPos(Handle,new IntPtr(-1),rect.X,rect.Y,rect.Width,rect.Height,0x0050))return false;
+    nextRaise=now+1200;
+    if(changed){Invalidate();Update();}
+   }
+   RECT r;
+   return IsWindowVisible(Handle)&&(StyleOf(Handle,-20)&8)!=0&&GetWindowRect(Handle,out r)&&
+    r.right>r.left&&r.bottom>r.top&&rect.Contains(new Point((r.left+r.right)/2,(r.top+r.bottom)/2))&&AheadOf(Handle,game);
+  }
+  static Rectangle PanelArea(Rectangle client,bool requested,out bool other,out bool full){
+   var primary=Screen.FromRectangle(client);
+   full=client.Contains(primary.Bounds);other=false;
+   if(requested)foreach(var display in Screen.AllScreens){
+    if(display.DeviceName==primary.DeviceName||display.Bounds.IntersectsWith(client))continue;
+    other=true;return display.WorkingArea;
+   }
+   return client;
+  }
+  void ReportPanel(bool shown,bool other,bool full,Rectangle client){
+   string stamp=shown+"-"+other+"-"+full+"-"+client.Width+"-"+client.Height;
+   if(lastPanel==stamp)return;
+   lastPanel=stamp;
+   Send(new {panel=new {shown=shown,other=other,full=full,width=client.Width,height=client.Height}});
+  }
+  // Separate short-lived process. It never binds keys, scans or starts the duel.
+  public static int Preview(){
+   var v=json.Deserialize<DuelView>(Console.ReadLine());
+   if(v==null||v.costs==null||v.costs.Length!=3||v.scale<70||v.scale>160)return 2;
+   v.round=1;v.dice=8;v.hand=5;v.deck=25;v.shortcuts=false;v.auto=false;
+   v.notice="Test překrytí · za 5 sekund zmizí";
+   using(var panel=new CardPanel())using(var timer=new System.Windows.Forms.Timer{Interval=5000}){
+    var display=Screen.FromHandle(GetForegroundWindow());bool other,full;
+    var area=PanelArea(display.WorkingArea,v.otherDisplay,out other,out full);
+    var rect=Place(area.Location,area.Width,area.Height,v);
+    panel.view=v;
+    if(!panel.Present(rect,IntPtr.Zero))return 3;
+    timer.Tick+=delegate{timer.Stop();panel.Hide();Application.ExitThread();};
+    timer.Start();Application.Run();
+    Send(new {ok=true,other=other});return 0;
+   }
+  }
   DateTime clearAt;
   public CardPanel(){
    StartPosition=FormStartPosition.Manual;FormBorderStyle=FormBorderStyle.None;
@@ -86,18 +151,22 @@ internal sealed partial class AtlasLive {
    linked=game;
    if(report)Send(new {game=game,conflicts=failed});
    if(!String.IsNullOrEmpty(view.notice)&&DateTime.UtcNow>=clearAt){view.notice="";Invalidate();}
-   if(!game||view.hidden){ClearScan();if(Visible)Hide();return;}
-   var rect=Place(p,r.right,r.bottom,view);
-   if(Bounds!=rect)Bounds=rect;
-   if(!Visible)Show();
-   VisionTick(w,new Rectangle(p.X,p.Y,r.right,r.bottom));
+   if(!game||view.hidden){ClearScan();if(Visible)Hide();lastPanel="";nextRaise=0;return;}
+   var clientArea=new Rectangle(p.X,p.Y,r.right,r.bottom);
+   bool other,full;
+   var area=PanelArea(clientArea,view.otherDisplay,out other,out full);
+   var rect=Place(area.Location,area.Width,area.Height,view);
+   bool shown=Present(rect,w);
+   ReportPanel(shown,other,full,clientArea);
+   if(shown)VisionTick(w,new Rectangle(p.X,p.Y,r.right,r.bottom));
+   else ClearScan();
   }
   void Apply(DuelView next){
    if(next==null||next.costs==null||next.costs.Length!=3||next.keys==null||next.keys.Length!=8){Quit();return;}
    if(registered&&view!=null&&view.hidden!=next.hidden)ReleaseKeys();
    if(view==null||next.notice!=view.notice)clearAt=DateTime.UtcNow.AddSeconds(3);
+   if(view==null||view.alpha!=next.alpha||view.otherDisplay!=next.otherDisplay)nextRaise=0;
    view=next;
-   Opacity=Math.Max(.4,Math.Min(1,view.alpha/100.0));
    RefreshWindow();Invalidate();
   }
   void Quit(){

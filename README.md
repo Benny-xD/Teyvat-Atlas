@@ -2,6 +2,13 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.21.1 · Oprava překrytí TCG Helperu
+
+- TCG Helper při 100% krytí správně nastaví průhlednost okna. Při návratu do hry obnoví umístění panelu nad hrou a zkontroluje jeho stav ve Windows.
+- Tlačítko Test překrytí ukáže panel na 5 sekund i bez spuštěné hry. V Atlasu zůstane informace o posledním rozpoznaném okně hry.
+- Počítadla můžeš přesunout na druhý monitor. Pokud výhradní Fullscreen panel překryje, přepni hru do okna bez okrajů nebo do režimu Windowed.
+- Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy.
+
 ## 0.21.0 · Wish 2.0 a výzvy
 
 - Wish 2.0 ukazuje odhad šance na 5★ při dalším tahu, do deseti přání a za vlastní zásoby. Posuvníkem si vybereš počet tahů. Záruku po odhadnuté prohře na banneru postav můžeš opravit ve Statistikách.

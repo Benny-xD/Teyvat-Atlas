@@ -1,13 +1,11 @@
 {
-  "version": "0.21.0",
-  "size": 12330494,
-  "sha256": "76d112ea65bed2587c5567dcc6ff3ca53750c3f3e3677dcea29a0961c8a7dc54",
+  "version": "0.21.1",
+  "size": 12334884,
+  "sha256": "3468355aa1b375406c6fc4829e719e7df3579fa5e2671ed6b02de8a440c46147",
   "notes": [
-    "Wish 2.0 ukazuje odhad šance na 5★ při dalším tahu, do deseti přání a za vlastní zásoby. Posuvníkem si vybereš počet tahů. Záruku po odhadnuté prohře na banneru postav můžeš opravit ve Statistikách.",
-    "U Primogemů a obou druhů Fate vidíš zdroj a čas. Chybějící údaje mají pomlčku. Přesné počty z importu doplní zásoby, při chybějícím zůstatku v HoYoLABu použij Sken zásob na obrazovce Wish.",
-    "Čtení přání lépe pozná čas i u okraje tabulky. Prázdný čas mezi dvěma shodnými časy na stejné stránce Atlas předvyplní ke kontrole. Ostatní můžeš po ověření doplnit hromadně.",
-    "Spiral Abyss má vlastní kartu s postupem z profilu a návrhy týmů. Theater Helper nabízí prosincový plán včetně obtížnosti Lunar, zkušebních postav, výběru náhradníků a evidence dějství.",
-    "V deníku questů můžeš sloučit postup ze snímků anglického deníku, ze seznamu názvů nebo přes JSON mezi počítači se stejným UID. Před uložením zkontroluj výběr.",
+    "TCG Helper při 100% krytí správně nastaví průhlednost okna. Při návratu do hry obnoví umístění panelu nad hrou a zkontroluje jeho stav ve Windows.",
+    "Tlačítko Test překrytí ukáže panel na 5 sekund i bez spuštěné hry. V Atlasu zůstane informace o posledním rozpoznaném okně hry.",
+    "Počítadla můžeš přesunout na druhý monitor. Pokud výhradní Fullscreen panel překryje, přepni hru do okna bez okrajů nebo do režimu Windowed.",
     "Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy."
   ],
   "channel": "stable"
