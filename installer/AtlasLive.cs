@@ -1213,6 +1213,12 @@ internal sealed partial class AtlasLive:Form {
    return stream.Length>11500?"":Convert.ToBase64String(stream.ToArray());
   }
  }
+ static string ClockDigits(string raw){
+  // This is used only on six isolated glyphs from the time column.
+  string digits=Regex.Replace(raw,@"\s+","").Replace('O','0').Replace('o','0').Replace('I','1').Replace('l','1');
+  if(!Regex.IsMatch(digits,@"^(?:[01][0-9]|2[0-3])[0-5][0-9][0-5][0-9]$"))return "";
+  return digits.Substring(0,2)+":"+digits.Substring(2,2)+":"+digits.Substring(4);
+ }
  static string ReadClock(Bitmap b,Rectangle r,Word word){
   int top=Math.Max(r.Y,word.y-word.h/3),bottom=Math.Min(r.Bottom,word.y+word.h*4/3);
   int x0=Math.Max(r.X,word.x-3),x1=r.Right;
@@ -1241,27 +1247,51 @@ internal sealed partial class AtlasLive:Form {
      start=-1;y0=region.Height;y1=0;
     }
    }
-   // YYYY-MM-DD HH:MM:SS. Skip the separators only if both are visibly smaller than digits.
-   if(spans.Count!=18)continue;
-   var chars=spans.GetRange(10,8);
+   // The date itself was already verified by OCR. A thin dash in that date may disappear,
+   // so derive the clock from the final glyphs, requiring two separate colon shapes.
+   if(spans.Count<13||spans.Count>23)continue;
+   var chars=spans.GetRange(spans.Count-8,8);
    int high=0;foreach(var c in chars)high=Math.Max(high,c.Height);
-   if(high<7||chars[2].Height>high*.88||chars[5].Height>high*.88)continue;
-   if(chars[2].Width>high*.50||chars[5].Width>high*.50)continue;
-   chars.RemoveAt(5);chars.RemoveAt(2);
-   if(chars.Exists(c=>c.Height<high*.76||c.Width>high))continue;
-   // Recognition improves when colons are replaced by small gaps and glyphs are a consistent size.
-   using(var strip=new Bitmap(280,76,PixelFormat.Format32bppArgb)){
-    using(var g=Graphics.FromImage(strip)){
-     g.Clear(Color.White);g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-     for(int i=0;i<6;i++){
-      var c=chars[i];
-      int dw=Math.Min(37,Math.Max(12,c.Width*48/c.Height));
-      g.DrawImage(b,new Rectangle(36+i*41-dw/2,14,dw,48),x0+c.X,top+c.Y,c.Width,c.Height,GraphicsUnit.Pixel);
-     }
+   if(high<7||chars[0].X<high*4)continue;
+   bool colons=true;
+   foreach(int index in new[]{2,5}){
+    var colon=chars[index];
+    if(colon.Height>high*.94||colon.Width>high*.48){colons=false;break;}
+    int groups=0;bool on=false;
+    for(int y=colon.Top;y<colon.Bottom;y++){
+     bool ink=false;
+     for(int x=colon.Left;x<colon.Right;x++)if(values[x,y]<cut){ink=true;break;}
+     if(ink&&!on)groups++;
+     on=ink;
     }
-    var digits=Regex.Replace(Recognize(strip),@"\s+","");
-    if(Regex.IsMatch(digits,@"^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$"))
-     return digits.Substring(0,2)+":"+digits.Substring(2,2)+":"+digits.Substring(4);
+    if(groups!=2){colons=false;break;}
+   }
+   if(!colons)continue;
+   chars.RemoveAt(5);chars.RemoveAt(2);
+   if(chars.Exists(c=>c.Height<high*.68||c.Width>high*1.12))continue;
+   for(int attempt=0;attempt<3;attempt++){
+    int size=attempt==0?48:attempt==1?34:52;
+    int pitch=attempt==0?41:attempt==1?26:42;
+    using(var strip=new Bitmap(6*pitch+36,size+32,PixelFormat.Format32bppArgb)){
+     using(var g=Graphics.FromImage(strip)){
+      g.Clear(Color.White);g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+      for(int i=0;i<6;i++){
+       var c=chars[i];
+       int dw=Math.Min(pitch-3,Math.Max(size/4,c.Width*size/c.Height));
+       int left=18+i*pitch+(pitch-dw)/2;
+       g.DrawImage(b,new Rectangle(left,16,dw,size),x0+c.X,top+c.Y,c.Width,c.Height,GraphicsUnit.Pixel);
+      }
+     }
+     if(attempt>0){
+      int lo=min+(max-min)*18/100,span=Math.Max(1,(max-min)*65/100);
+      for(int x=0;x<strip.Width;x++)for(int y=0;y<strip.Height;y++){
+       int shade=Math.Min(255,Math.Max(0,(Light(strip.GetPixel(x,y))-lo)*255/span));
+       strip.SetPixel(x,y,Color.FromArgb(shade,shade,shade));
+      }
+     }
+     var clock=ClockDigits(Recognize(strip));
+     if(clock!="")return clock;
+    }
    }
   }
   return "";
@@ -1307,7 +1337,7 @@ internal sealed partial class AtlasLive:Form {
    if(!words.Exists(wd=>Regex.IsMatch(wd.t,@"wish\b",RegexOptions.IgnoreCase))){Send(new {waiting=true,reason="table"});return;}
    // Read each date row separately. Repeated timestamps in ten-pulls often disappear from full-page OCR.
    var lines=new List<object>();
-   bool previewed=false;
+   int previewRoom=65000;
    anchors.Sort((a,c)=>a.y.CompareTo(c.y));
    int previous=-100;
    // Locate the four column centres in the grid, independently of the row OCR.
@@ -1382,7 +1412,10 @@ internal sealed partial class AtlasLive:Form {
       if(!r.IsEmpty&&!Regex.IsMatch(stampText+" "+value,@"\d\s*:\s*\d\d\s*:\s*\d\d")){
        string clock=ReadClock(b,r,word);
        if(clock!=""&&Regex.IsMatch(word.t,@"^20\d\d[-./]\d\d[-./]\d\d$"))stampText=word.t+" "+clock;
-       else if(!previewed){preview=TimePreview(b,r);previewed=true;}
+       else if(previewRoom>0){
+        string image=TimePreview(b,r);
+        if(image.Length<=previewRoom){preview=image;previewRoom-=image.Length;}
+       }
       }
      }
      lines.Add(new {y=word.y,text=value,item=item,stamp=stampText,preview=preview});

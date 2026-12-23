@@ -5,6 +5,11 @@ $stage=Join-Path $here 'prepared'
 New-Item -ItemType Directory -Path $stage,"$stage\runtime" | Out-Null
 node .\verify.cjs
 if ($LASTEXITCODE -ne 0){throw 'Release verification failed'}
+if ($env:GITHUB_REF -eq 'refs/heads/build/windows-wish-clock-0207') {
+    node .\tests\wish-preview.cjs
+    if ($LASTEXITCODE -ne 0){throw 'Wish preview regression'}
+    & .\tests\WishClock.ps1
+}
 $v=(Get-Content -LiteralPath "$stage\version.txt" -Raw).Trim()
 if ($v -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$'){throw 'Invalid version'}
 node .\ikona.cjs "$stage\Atlas.ico"
