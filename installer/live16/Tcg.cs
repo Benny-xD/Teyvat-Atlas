@@ -34,7 +34,7 @@ internal sealed partial class AtlasLive {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out RECT bounds);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint relation);
   long nextRaise;
-  static bool AheadOf(IntPtr panel,IntPtr game){
+  internal static bool AheadOf(IntPtr panel,IntPtr game){
    // Walk from this window towards the top. Do not query titles or pixels.
    if(game==IntPtr.Zero||game==panel)return true;
    for(int i=0;i<256;i++){

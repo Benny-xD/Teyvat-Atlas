@@ -30,7 +30,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 [Files]
-Source: "prepared\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "prepared\*"; Excludes: "*.atlas"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "prepared\Teyvat-Atlas-{#AtlasVersion}.atlas"; DestDir: "{app}"; Flags: ignoreversion nocompression
 [Icons]
 Name: "{group}\Teyvat Atlas"; Filename: "{app}\TeyvatAtlas.exe"; WorkingDir: "{app}"
 Name: "{userdesktop}\Teyvat Atlas"; Filename: "{app}\TeyvatAtlas.exe"; WorkingDir: "{app}"; Tasks: desktopicon

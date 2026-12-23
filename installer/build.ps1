@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $here=$PSScriptRoot
 $stage=Join-Path $here 'prepared'
-New-Item -ItemType Directory -Path $stage,"$stage\runtime" | Out-Null
+New-Item -ItemType Directory -Path $stage,"$stage\runtime" -Force | Out-Null
 node .\verify.cjs
 if ($LASTEXITCODE -ne 0){throw 'Release verification failed'}
 $v=(Get-Content -LiteralPath "$stage\version.txt" -Raw).Trim()
@@ -34,11 +34,19 @@ $checks=(Invoke-WebRequest -Uri "$nodeSource/$ver/SHASUMS256.txt" -MaximumRetryC
 if($checks -is [byte[]]){$checks=[Text.Encoding]::UTF8.GetString($checks)}
 $expected=[regex]::Match($checks,('(?im)^([0-9a-f]{64})\s+'+[regex]::Escape($archive)+'\s*$')).Groups[1].Value
 if(!$expected){throw 'Node checksum not available'}
-Invoke-WebRequest "$nodeSource/$ver/$archive" -OutFile $archive -MaximumRetryCount 3 -TimeoutSec 180
+if (!(Test-Path -LiteralPath $archive -PathType Leaf) -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+    Invoke-WebRequest "$nodeSource/$ver/$archive" -OutFile $archive -MaximumRetryCount 3 -TimeoutSec 180
+}
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected){throw 'Invalid Node archive'}
-Expand-Archive -LiteralPath $archive -DestinationPath .\runtime-source
-$dist=Join-Path $here "runtime-source\node-$ver-win-x64"
-Copy-Item -LiteralPath "$dist\node.exe","$dist\LICENSE" -Destination "$stage\runtime"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$bundle=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archive).Path)
+try {
+    foreach ($part in @('node.exe','LICENSE')) {
+        $entry=$bundle.GetEntry("node-$ver-win-x64/$part")
+        if (!$entry -or !$entry.Length) {throw "Missing runtime file $part"}
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path "$stage\runtime" $part),$true)
+    }
+} finally {$bundle.Dispose()}
 Write-Output "Bundled Node $ver $expected"
 $compiler=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 if(!(Test-Path -LiteralPath $compiler)){

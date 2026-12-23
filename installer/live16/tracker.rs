@@ -204,7 +204,11 @@ impl<'a> Search<'a> {
         } else {
             (self.sweep / 5.).ceil() as i32
         };
-        let step = if wide {
+        // A river bend can be just one pixel wide at overview scale.
+        // Keep the full grid on the north-up pass, never on a rotation sweep.
+        let step = if wide && self.sweep == 0. && r <= 24. {
+            1.
+        } else if wide {
             (r / 12.).round().max(1.)
         } else {
             (r / if full { 28. } else { 16. }).round().max(1.)

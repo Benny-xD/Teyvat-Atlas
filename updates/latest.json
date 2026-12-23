@@ -1,13 +1,13 @@
 {
-  "version": "0.26.0",
-  "size": 12066387,
-  "sha256": "22ec0824a775f4d5ec1d59c8a2f8e190a5814afd0c19a04fdada59ea17481f43",
+  "version": "0.29.0",
+  "size": 12083305,
+  "sha256": "622f4475f994d54538f8dbc262b3dfd80a4239e68c60e323761d9fc2a77a45f5",
   "notes": [
-    "Teyvat Premium · nové tmavé rozhraní se zlatými akcenty a ilustracemi světa.",
-    "Domů spojuje vybraný build, tým, Resin, dnešní úkoly a průzkum. Viditelné karty si nastavíš ve Vzhledu.",
-    "V záhlaví najdeš Primogemy, Fate, Moru, profil a vstup do LIVE. Neznámé zásoby se zobrazují pomlčkou.",
-    "Přepracované karty postav, výbavy, inventáře, mapy, questů, výzev i nástrojů. Navigaci můžeš na počítači sbalit.",
-    "Aktualizace zachovává stávající profily, plány, historii i mapy."
+    "Nastavení → Zálohy profilu · Pět místních kopií, přenos přes JSON, kontrola UID a porovnání před obnovením.",
+    "Výbava · Společný návrh artefaktů pro celý účet, zámky, doporučení dalšího kroku a rozlišení výběru podle statistik.",
+    "Plánovač · Automatický výběr postav, rozpočet na dnešek a týden podle zásob a dostupnosti domén.",
+    "LIVE a synchronizace · Stabilizace při změně rozlišení, opakované čtení zásob a deníku, diagnostika v Nastavení.",
+    "Vzhled · Sjednocené panely, čitelnější dialogy a podpora omezeného pohybu."
   ],
   "channel": "stable"
 }

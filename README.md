@@ -2,6 +2,14 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.29.0 · Výbava, plánování a zálohy
+
+- **Nástroje → Artefakty celého účtu** navrhnou rozdělení výbavy bez duplicit. Oblíbené postavy jsou předem zamčené. Každou změnu si můžeš rozkliknout a porovnat. Výbavu ve hře měníš sám.
+- **Build Score** ukazuje, které podklady chybí a co má největší smysl zlepšit. Při výběru týmu se zohledňují i sady a úroveň nasazených artefaktů.
+- **Plánovač → Naplánovat týden** počítá s dnešním Resinem, rozpočtem na další dny, ověřenými zásobami a rozvrhem domén. Můžeš přidat dnešek nebo všech sedm dní.
+- **Nastavení → Zálohy profilu** uchovávají až pět místních kopií na účet. Před obnovou zkontroluj UID a přehled dat. Pro přenos na jiné PC použij export JSON. Značky mapy mají vlastní zálohu.
+- **Nastavení → Diagnostika Atlasu** ukazuje stav LIVE, překrytí, skenování a obnovy účtu. Při změně rozlišení se snímání obnoví. Zásoby a deník se ověřují opakovaným čtením.
+
 ## 0.25.0 · LIVE 3.0 a Quest Helper 3.0
 
 - Quest Helper 3.0 · V Questy otevři Přehled oblastí. Uvidíš postup v regionech, návrhy dalších úkolů a odhad známých zbývajících Primogemů. Filtr Obrázková řešení obsahuje deset schémat. Přibyly české pokyny.
@@ -86,7 +94,7 @@ Rozpoznávání zpracovává obraz aktivního okna hry na počítači. Pro čten
 
 - LIVE sleduje pevnou i otáčivou minimapu, po ztrátě polohy ji vyhledá znovu a ověřuje přechody mezi světy i patry. V ovládání můžeš přepnout limit snímání na 30 nebo 60 snímků za sekundu. Skutečnou rychlost uvidíš v navigaci.
 - Ve Windows jsou dostupné snímání přes Windows Graphics Capture s převodem HDR a záložní režim GDI. Část sledování využívá [Genshin Helper](https://github.com/tuanminh26596/Genshin-helper) pod [licencí MIT](installer/live16/LICENSE-Helper.txt).
-- Volitelný doplněk **Atlas-Mapy** najdeš po nové instalaci pod ikonou Atlasu u hodin. Po aktualizaci ze starší verze si můžeš [stáhnout doplněk jako ZIP](https://github.com/Benny-xD/Teyvat-Atlas/raw/v0.20.0/updates/Atlas-Mapy-0.20.0.zip) a rozbalit ho.
+- Volitelný doplněk **Atlas-Mapy** najdeš po nové instalaci pod ikonou Atlasu u hodin. Po aktualizaci ze starší verze si můžeš [stáhnout doplněk jako ZIP](https://github.com/Benny-xD/Teyvat-Atlas/raw/v0.29.0/updates/Atlas-Mapy-0.29.0.zip) a rozbalit ho.
 - V Chrome nebo Edge otevři správu rozšíření, zapni vývojářský režim a přes **Načíst rozbalené** vyber složku s manifestem. V tomtéž prohlížeči otevři jednu kartu Atlasu na **LIVE → Propojení** a podporovanou mapu (HoYoLAB, AppSample nebo Kongying). Zkontroluj svět a náhled změn před potvrzením. Pro samostatné okno Atlasu lze použít přenos souborem JSON.
 - Práce s místní mapou je rychlejší, plánování tras zohledňuje teleporty. Aktualizace také vylepšuje skenování přání, výběr týmů a hodnocení výbavy. Při neúplné obnově profilu zůstávají dříve načtené údaje zachované.
 

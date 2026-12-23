@@ -377,17 +377,22 @@ internal sealed partial class AtlasLive:Form {
   }
  }
  bool HasContent(){return big?(route!=null&&route.Length>0)||!String.IsNullOrEmpty(hud):radar!=null||photo!=null||turn.HasValue||!String.IsNullOrWhiteSpace(hud);}
- long reassert22;
+ long reassert22;bool blocked27;
+ bool Raise27(IntPtr window){
+  return SetWindowPos(window,new IntPtr(-1),0,0,0,0,0x0013)&&IsWindowVisible(window)&&CardPanel.AheadOf(window,game);
+ }
  void ShowFrame(){
   if(!active||!InGame()||!HasContent()){Hide();return;}
-  if(!Visible){Show();SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);Send(new {overlay=true});}
+  bool opening=!Visible;
+  if(opening){Show();reassert22=0;}
   DrawLayers();
   if(clock.ElapsedMilliseconds>=reassert22){
    reassert22=clock.ElapsedMilliseconds+1100;
-   bool above=SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013)&&IsWindowVisible(Handle);
-   foreach(var panel in layers)if(panel!=null&&panel.Visible)
-    above=SetWindowPos(panel.Handle,new IntPtr(-1),0,0,0,0,0x0013)&&IsWindowVisible(panel.Handle)&&above;
-   if(!above)Send(new {overlayBlocked=true});
+   bool above=Raise27(Handle);
+   foreach(var panel in layers)if(panel!=null&&panel.Visible)above=Raise27(panel.Handle)&&above;
+   if(!above){if(!blocked27||opening)Send(new {overlayBlocked=true});reassert22=clock.ElapsedMilliseconds+350;}
+   else if(blocked27||opening)Send(new {overlay=true});
+   blocked27=!above;
   }
   Invalidate();
  }
@@ -844,7 +849,14 @@ internal sealed partial class AtlasLive:Form {
   }
   var rect=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
   if(Bounds!=rect){
-   Bounds=rect;
+   if(ClientSize!=rect.Size){
+    // Invalidate in-flight results in the old coordinate space, including manual crops.
+    seq++;waiting=false;nextDue=0;lastShot=-1000;lastDraw=0;priorStamp=scaleStamp=-1000;
+    motionSeq=-2;nextCal=0;repeats=misses=0;lockCrop=lastGuess=Rectangle.Empty;
+    if(graphics!=null)graphics.Reset();
+    booting=false;Hide();Send(new {resize27=true,screenW=rect.Width,screenH=rect.Height});
+   }
+   reassert22=0;Bounds=rect;
    if(Visible){SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);DrawLayers();Invalidate();}
   }
   if(!menu221&&(lastDraw==0||now-lastDraw>2200)){
@@ -1262,8 +1274,8 @@ internal sealed partial class AtlasLive:Form {
   while(low<255&&(n+=hist[low])<w*h*.38)low++;
   n=0;while(high>low&&(n+=hist[high])<w*h*.018)high--;
   if(high-low<21||high<145)return false;
-  int accepted=-1,agree=0;
-  foreach(double threshold in new[]{.57,.42,.71}){
+  int accepted=-1,agree=0,acceptedSize=0;
+  foreach(double threshold in new[]{.57,.42,.71,.32,.82}){
    var cols=new int[w];int top=h,bottom=-1;
    using(var letters=new Bitmap(w,h)){
     for(int y=0;y<h;y++)for(int x=0;x<w;x++){
@@ -1302,7 +1314,8 @@ internal sealed partial class AtlasLive:Form {
       int number;
       if(text.Length!=count||!Regex.IsMatch(text,@"^(0|[1-9][0-9]*)$")||!Int32.TryParse(text,out number))continue;
       if(accepted>=0&&accepted!=number)return false;
-      accepted=number;if(++agree>=2){result=accepted;return true;}
+      if(acceptedSize==target)continue;
+      acceptedSize=target;accepted=number;if(++agree>=2){result=accepted;return true;}
      }
     }
    }
@@ -1452,7 +1465,7 @@ internal sealed partial class AtlasLive:Form {
    break;
   }
   if(max-min<15||region.Width<40)return "";
-  foreach(int pct in new[]{52,35,67}){
+  foreach(int pct in new[]{52,35,67,44,60}){
    var spans=new List<Rectangle>();
    int start=-1,y0=region.Height,y1=0;
    int cut=min+(max-min)*pct/100;
@@ -1513,7 +1526,7 @@ internal sealed partial class AtlasLive:Form {
        strip.SetPixel(x,y,Color.FromArgb(shade,shade,shade));
       }
      }
-     var clock=ClockDigits(Recognize(strip));
+     var clock=ClockDigits(Recognize(strip).Normalize(System.Text.NormalizationForm.FormKC));
      if(clock=="")continue;
      if(clock==first||clock==second)return clock;
      if(first=="")first=clock;else second=clock;

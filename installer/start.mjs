@@ -13,7 +13,7 @@ const valid=v=>typeof v==='string'&&/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-
 function compare(a,b){const x=a.split('.'),y=b.split('.');return x[0]-y[0]||x[1]-y[1]||x[2]-y[2]}
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const name=v=>'Teyvat-Atlas-'+v+'.atlas';
-const save=(file,data)=>{const t=file+'.'+randomUUID()+'.tmp';fs.writeFileSync(t,data,{flag:'wx'});fs.renameSync(t,file)};
+const save=(file,data)=>{const t=file+'.'+randomUUID()+'.tmp';try{fs.writeFileSync(t,data,{flag:'wx',flush:true});fs.renameSync(t,file)}finally{fs.rmSync(t,{force:true})}};
 function read(f){try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return null}}
 const fileNames=/^(?:[a-z][a-z0-9-]{0,40}\.(?:mjs|css|js)|Atlas\.html|ilustrace\/[a-z0-9-]{1,34}\.png)$/;
 function unpack(location,v) {
@@ -33,17 +33,18 @@ function stage(b){
  const dest=path.join(db,b.version+'-'+b.id.slice(0,16));
  if(!fs.existsSync(dest)){
   const temp=path.join(db,'priprava-'+randomUUID());fs.mkdirSync(temp);
-  for(const [k,d] of Object.entries(b.files)){
-   const f=path.join(temp,k);fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,Buffer.from(d,'base64'),{flag:'wx'});
-  }
-  fs.renameSync(temp,dest)
+  try{
+   fs.mkdirSync(path.join(temp,'ilustrace'));
+   for(const [k,d] of Object.entries(b.files))fs.writeFileSync(path.join(temp,k),d,{flag:'wx',encoding:'base64'});
+   fs.renameSync(temp,dest)
+  }catch(error){fs.rmSync(temp,{recursive:true,force:true});throw error}
  }
  for(const [k,d] of Object.entries(b.files)){
   const f=path.join(dest,k);
   if(!fs.lstatSync(f).isFile()||!fs.readFileSync(f).equals(Buffer.from(d,'base64')))throw Error('Poškozené soubory aplikace.');
  }
  const target=path.join(db,name(b.version));
- if(!fs.existsSync(target)||hash(fs.readFileSync(target))!==b.id)save(target,b.raw);
+ if(!fs.existsSync(target)||(!b.raw.equals(fs.readFileSync(target))))save(target,b.raw);
  return path.join(dest,'server.mjs')
 }
 function scan(current){
