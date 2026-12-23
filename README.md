@@ -2,6 +2,13 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.22.1 · LIVE, sken zásob a deník
+
+- LIVE · Atlas ověřuje šipku hráče a při hledání polohy zohledňuje světlý kužel kamery i úzké řeky. Při ztrátě minimapy skryje radar a pozastaví hledání. Po zavření velké mapy využije její střed k rychlejšímu hledání v okolí.
+- Zkratky · Pokud je zkratka obsazená, Atlas zkusí Ctrl + Shift se stejnou klávesou. Dočasné náhrady uvidíš v panelu LIVE, uložené nastavení zůstává stejné.
+- Přání · Sken obrazovky Wish ověřuje celé částky a zobrazuje výřez počítadel. Před uložením zkontroluj čísla a druh Fate.
+- Questy · Automatický posun rozpoznává anglický deník In Progress i tlačítko Quest Overview. Pokud hra posun nepovolí, můžeš listovat ručně.
+
 ## 0.22.0 · Quest Helper 2.0 a opravy LIVE
 
 - Přání · Sken zásob čte Primogemy a Fate i na světlém pozadí. Při živém skenu porovná dva snímky. Před uložením zkontroluj částky i typ banneru.

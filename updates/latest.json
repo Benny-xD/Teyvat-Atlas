@@ -1,13 +1,12 @@
 {
-  "version": "0.22.0",
-  "size": 12350374,
-  "sha256": "86e19d00624ec5d1dd1dd0273f1ebd6ac1be34a31ababd2de149e1c493fda349",
+  "version": "0.22.1",
+  "size": 12353777,
+  "sha256": "8ff164d2ed25102c0a2f74034ec8db5e0b6504e15618545d942e4d938194a2c7",
   "notes": [
-    "Přání · Sken zásob čte Primogemy a Fate i na světlém pozadí. Při živém skenu porovná dva snímky. Před uložením zkontroluj částky i typ banneru.",
-    "Questy · V Synchronizaci můžeš načíst viditelné anglické názvy z deníku. Volitelný posun kolečkem vyžaduje kurzor nad seznamem ve hře. Výsledek před sloučením zkontroluj.",
-    "Quest Helper · Přehled oblastí, evidované odměny a historie dokončení. Vybraný quest můžeš sledovat v LIVE včetně dostupné značky a potvrdit zachycené dokončení.",
-    "LIVE · Obnovení sledování po návratu do hry, změně měřítka nebo patra. Radar při ztrátě polohy schová nepotvrzený bod. Úpravy kalibrace a rozpoznání mapy pro širokoúhlé monitory.",
-    "Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy."
+    "LIVE · Atlas ověřuje šipku hráče a při hledání polohy zohledňuje světlý kužel kamery i úzké řeky. Při ztrátě minimapy skryje radar a pozastaví hledání. Po zavření velké mapy využije její střed k rychlejšímu hledání v okolí.",
+    "Zkratky · Pokud je zkratka obsazená, Atlas zkusí Ctrl + Shift se stejnou klávesou. Dočasné náhrady uvidíš v panelu LIVE, uložené nastavení zůstává stejné.",
+    "Přání · Sken obrazovky Wish ověřuje celé částky a zobrazuje výřez počítadel. Před uložením zkontroluj čísla a druh Fate.",
+    "Questy · Automatický posun rozpoznává anglický deník In Progress i tlačítko Quest Overview. Pokud hra posun nepovolí, můžeš listovat ručně."
   ],
   "channel": "stable"
 }

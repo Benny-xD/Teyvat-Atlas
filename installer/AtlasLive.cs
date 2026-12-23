@@ -162,6 +162,7 @@ internal sealed partial class AtlasLive:Form {
   if(dx==0&&dy==0&&dz==0)return;
   dock[0]=Math.Min(100,Math.Max(0,dock[0]+dx));dock[1]=Math.Min(100,Math.Max(0,dock[1]+dy));dock[2]=Math.Min(60,Math.Max(18,dock[2]+dz));Invalidate();
  }
+ readonly Dictionary<int,string> alternate221=new Dictionary<int,string>();
  void RegisterBinding(int i,List<string> bad){
   string[] p=keys[i].Split('+');if(p.Length!=2)return;
   uint mods=p[0]=="Ctrl"?2u:p[0]=="Shift"?4u:1u;
@@ -169,7 +170,10 @@ internal sealed partial class AtlasLive:Form {
   if(p[1].Length==1)code=(uint)p[1][0];
   else if(p[1].StartsWith("F")&&int.TryParse(p[1].Substring(1),out fn)&&fn>=1&&fn<=12)code=(uint)(111+fn);
   else return;
-  if(!RegisterHotKey(Handle,310+i,mods|0x4000,code)&&bad!=null)bad.Add(keys[i]);
+  if(RegisterHotKey(Handle,310+i,mods|0x4000,code))return;
+  // Only for the lifetime of this focus session. Never overwrite another app's binding.
+  if(RegisterHotKey(Handle,310+i,0x4006,code))alternate221[i]="Ctrl+Shift+"+p[1];
+  else if(bad!=null)bad.Add(keys[i]);
  }
 
  [DllImport("user32.dll")] static extern bool GetCursorPos(out Point point);
@@ -383,8 +387,11 @@ internal sealed partial class AtlasLive:Form {
  void Unbind(){for(int i=0;i<actions.Length;i++)UnregisterHotKey(Handle,310+i);}
  void Bind(){
   var bad=new List<string>();
+  alternate221.Clear();
   for(int i=0;i<keys.Length;i++)RegisterBinding(i,bad);
-  Send(new {conflict=bad});
+  var activeKeys=(string[])keys.Clone();
+  foreach(var entry in alternate221)activeKeys[entry.Key]=entry.Value;
+  Send(new {conflict=bad,activeKeys=activeKeys});
  }
  bool InGame(){return game!=IntPtr.Zero&&game==GetForegroundWindow();}
  protected override void WndProc(ref Message m){
@@ -662,6 +669,21 @@ internal sealed partial class AtlasLive:Form {
   });
  }
  // Circle detection on a small left corner, independent of pixel density.
+ // The centre marker is saturated cyan, including on the HDR capture path.
+ // Require a compact glyph, not a piece of blue sky, sea, or a Wish tab.
+ static bool Player221(Bitmap b,int x,int y,int diameter){
+  int r=Math.Max(4,(int)Math.Round(diameter*.071));
+  if(x-r<0||y-r<0||x+r>=b.Width||y+r>=b.Height)return false;
+  int fill=0,core=0,border=0;
+  for(int j=-r;j<=r;j++)for(int i=-r;i<=r;i++){
+   var c=b.GetPixel(x+i,y+j);
+   if(c.G<130||c.B<145||c.G-c.R<61||c.B-c.R<72||Math.Abs(c.G-c.B)>74)continue;
+   fill++;
+   if(Math.Abs(i)<=r/3&&Math.Abs(j)<=r/3)core++;
+   if(Math.Abs(i)==r||Math.Abs(j)==r)border++;
+  }
+  return core>=r*r*.10&&fill>=r*r*.38&&fill<r*r*2.9&&border<r*3;
+ }
  static Rectangle LocateCircle(Bitmap thumb){
   int w=thumb.Width,h=thumb.Height;
   var pixels=new int[w*h];
@@ -706,7 +728,16 @@ internal sealed partial class AtlasLive:Form {
     using(var bitmap=new Bitmap(region.Width,region.Height))using(var thumb=new Bitmap(244,160)){
      if(ProbePixels22(win,region,bitmap)){
       using(var g=Graphics.FromImage(thumb)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(bitmap,0,0,244,160);}
-      guess=LocateCircle(thumb);
+      var c=LocateCircle(thumb);
+      // UI geometry is fixed relative to the shorter game dimension. Icons
+      // inside a menu can also have strong, perfectly circular edges.
+      if(!c.IsEmpty&&Player221(thumb,c.X+c.Width/2,c.Y+c.Height/2,c.Width))guess=c;
+      foreach(var preset in new[]{new Rectangle(30,8,108,108),new Rectangle(59,22,92,92)}){
+       int x=preset.X+preset.Width/2,y=preset.Y+preset.Height/2;
+       if(!Player221(thumb,x,y,preset.Width))continue;
+       if(guess.IsEmpty||Math.Abs(c.Width-preset.Width)>6||Math.Abs(c.X+c.Width/2-x)>1||Math.Abs(c.Y+c.Height/2-y)>1)guess=preset;
+       break;
+      }
      }
     }
    }catch{}
@@ -723,6 +754,7 @@ internal sealed partial class AtlasLive:Form {
   if(lockCrop.IsEmpty)return Area(win,crop,false,controller?"gamepad":"desktop");
   return new Rectangle(win.Left+lockCrop.Left,win.Top+lockCrop.Top,lockCrop.Width,lockCrop.Height);
  }
+ bool menu221;
  static int CheckCircle(){
   using(var b=new Bitmap(244,160))using(var g=Graphics.FromImage(b)){
    g.Clear(Color.Gray);if(!LocateCircle(b).IsEmpty)return 35;
@@ -797,7 +829,7 @@ internal sealed partial class AtlasLive:Form {
   if(keys==null)return;
   var w=GetForegroundWindow();if(atlas!=IntPtr.Zero&&w!=atlas){UnregisterHotKey(Handle,329);atlas=IntPtr.Zero;}RECT r;var loc=new Point();
   if((game!=w&&!GameWindow(w))||w==IntPtr.Zero||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.bottom<400||r.right<640){
-   if(active){priorStamp=-1000;TrackingClock(false);if(graphics!=null)graphics.Reset();pulse.Interval=120;source16="";emptyFrames=0;CompleteDock(false);Hide();Unbind();if(w==atlas&&keys.Length>19)RegisterBinding(19,null);active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
+   if(active){menu221=false;priorStamp=-1000;TrackingClock(false);if(graphics!=null)graphics.Reset();pulse.Interval=120;source16="";emptyFrames=0;CompleteDock(false);Hide();Unbind();if(w==atlas&&keys.Length>19)RegisterBinding(19,null);active=false;waiting=false;game=IntPtr.Zero;big=false;seq++;Send(new {idle=true});}
    return;
   }
   if(game!=w||!active){
@@ -808,7 +840,7 @@ internal sealed partial class AtlasLive:Form {
    Bounds=rect;
    if(Visible){SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x0013);DrawLayers();Invalidate();}
   }
-  if(lastDraw==0||now-lastDraw>2200){
+  if(!menu221&&(lastDraw==0||now-lastDraw>2200)){
    if(!booting){booting=true;turn=null;route=null;if(radar!=null){radar.Dispose();radar=null;}if(photo!=null){photo.Dispose();photo=null;}}
    hud=big?"Atlas LIVE · Hledám herní mapu":"Atlas LIVE · Hledám polohu";ShowFrame();
   }
@@ -817,7 +849,6 @@ internal sealed partial class AtlasLive:Form {
   // Limit capture even if a redraw or a short timer quantum wakes us early.
   if(frameMs<=33&&clock.Elapsed.TotalMilliseconds+.5<nextDue){ScheduleCapture();return;}
   if(big&&now-lastShot<75){nextDue=lastShot+75;ScheduleCapture();return;}
-  CheckLoot(rect,now);
   var a=!big&&layout=="auto"?FindMini(rect,now):Area(rect,crop,big,layout);
   if(!rect.Contains(a)||a.Height<40||a.Width>2400){if(!alarm)Send(new {error="crop"});alarm=true;return;}
   try{
@@ -826,6 +857,16 @@ internal sealed partial class AtlasLive:Form {
     if(!InGame())return;
     if(!Screen16(src,rect,a,now)||!InGame())return;
     using(var g=Graphics.FromImage(thumb)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(src,new Rectangle(0,0,112,112));}
+    if(!big&&!Player221(thumb,56,56,112)){
+     if(!menu221){
+      menu221=true;seq++;priorStamp=-1000;lastDraw=0;booting=false;Hide();
+      nextCal=now;lastGuess=lockCrop=Rectangle.Empty;repeats=0;
+      Send(new {noHud=true});
+     }
+     if(Visible)Hide();nextDue=now+180;ScheduleCapture();return;
+    }
+    if(menu221){menu221=false;booting=true;Send(new {noHud=false});}
+    CheckLoot(rect,now);
     waiting=true;lastShot=now;
     double period=big?80.0:frameMs==16?1000.0/60:frameMs==33?1000.0/30:frameMs;
     nextDue=Math.Max(now+period*.85,Math.Min(now+period,nextDue+period));
@@ -1198,67 +1239,90 @@ internal sealed partial class AtlasLive:Form {
   }
   return gems>=0;
  }
- // The Wish bar uses two pills. Normalise their text separately, excluding the star, plus and close buttons.
+ // A single digit can be a valid balance. Require the number of printed glyphs
+ // and their alignment to agree with OCR, including when OCR repeats the same error.
+ static bool Balance221(Bitmap b,Rectangle r,double scale,double center,out int result){
+  result=-1;
+  int w=r.Width,h=r.Height;
+  var values=new int[w*h];var hist=new int[256];
+  for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+   var c=b.GetPixel(x+r.X,y+r.Y);
+   int light=Math.Min(c.R,Math.Min(c.G,c.B));
+   values[y*w+x]=light;hist[light]++;
+  }
+  int low=0,high=255,n=0;
+  while(low<255&&(n+=hist[low])<w*h*.38)low++;
+  n=0;while(high>low&&(n+=hist[high])<w*h*.018)high--;
+  if(high-low<21||high<145)return false;
+  int accepted=-1,agree=0;
+  foreach(double threshold in new[]{.57,.42,.71}){
+   var cols=new int[w];int top=h,bottom=-1;
+   using(var letters=new Bitmap(w,h)){
+    for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+     double ink=(values[y*w+x]-low)/(double)(high-low);
+     if(ink>=threshold)cols[x]++;
+     int v=Math.Max(0,Math.Min(255,(int)(128+930*(threshold-ink))));
+     letters.SetPixel(x,y,Color.FromArgb(v,v,v));
+    }
+    int start=-1,end=-1,count=0,span=0;
+    for(int x=0;x<=w;x++){
+     if(x<w&&cols[x]>=1){span++;continue;}
+     if(span>=Math.Max(2,scale*4)){
+      if(start<0)start=x-span;
+      end=x-1;count++;
+     }
+     span=0;
+    }
+    if(count==0||start<=0||end==w-1||Math.Abs((start+end)*.5+r.X-center)>scale*6)continue;
+    for(int y=0;y<h;y++)for(int x=start;x<=end;x++)if(values[y*w+x]>=low+(high-low)*threshold){
+     top=Math.Min(top,y);bottom=Math.Max(bottom,y);
+    }
+    int width=end-start+1,height=bottom-top+1;
+    if(width<height*1.19&&count==2)count=1;
+    if(top<=0||bottom>=h-1||height<scale*13||height>scale*30||width>count*height*1.35||width<count*height*.31)continue;
+    // OCR benefits from context for an isolated zero. Keep the label separate.
+    foreach(int target in new[]{52,39,68}){
+     int tw=(int)Math.Round(width*target/(double)height);
+     using(var label=new Bitmap(150+tw,target+44))using(var g=Graphics.FromImage(label))
+     using(var font=new Font("Segoe UI",target*.87f,FontStyle.Bold,GraphicsUnit.Pixel)){
+      g.Clear(Color.White);g.DrawString("No.",font,Brushes.Black,2,16);
+      g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+      g.DrawImage(letters,new Rectangle(94,22,tw,target),new Rectangle(start,top,width,height),GraphicsUnit.Pixel);
+      var text=Regex.Replace(Recognize(label),@"[\s\.:,]","").TrimStart('N','n').Replace('o','0').Replace('O','0').Replace('I','1').Replace('l','1');
+      if(text.Length==count+1&&text.StartsWith("0"))text=text.Substring(1);
+      if(text=="()")text="0";
+      int number;
+      if(text.Length!=count||!Regex.IsMatch(text,@"^(0|[1-9][0-9]*)$")||!Int32.TryParse(text,out number))continue;
+      if(accepted>=0&&accepted!=number)return false;
+      accepted=number;if(++agree>=2){result=accepted;return true;}
+     }
+    }
+   }
+  }
+  return false;
+ }
  static bool Counters22(Bitmap b,out int gems,out int fate){
   gems=fate=-1;
   double s=b.Width/696.0;
   if(b.Height/s<100||b.Height/s>128)return false;
-  using(var pair=new Bitmap(700,130))using(var g=Graphics.FromImage(pair)){
-   g.Clear(Color.White);
-   using(var label=new Font("Segoe UI",39,FontStyle.Bold,GraphicsUnit.Pixel)){
-    g.DrawString("No.",label,Brushes.Black,12,39);
-    g.DrawString("No.",label,Brushes.Black,363,39);
-   }
-   int index=0;
-   foreach(var box in new[]{new Rectangle(278,34,90,34),new Rectangle(484,34,52,34)}){
-    var r=new Rectangle((int)Math.Round(box.X*s),(int)Math.Round(box.Y*s),(int)Math.Round(box.Width*s),(int)Math.Round(box.Height*s));
-    int low=255,high=0,count=0;
-    using(var digit=new Bitmap(r.Width,r.Height)){
-     for(int y=0;y<r.Height;y++)for(int x=0;x<r.Width;x++){
-      int v=b.GetPixel(x+r.X,y+r.Y).R;low=Math.Min(low,v);high=Math.Max(high,v);
-     }
-     if(high-low<32||high<172)return false;
-     for(int y=0;y<r.Height;y++)for(int x=0;x<r.Width;x++){
-      int v=b.GetPixel(x+r.X,y+r.Y).R;
-      bool ink=v>low+(high-low)*.59;
-      if(ink)count++;
-      int tone=Math.Max(0,Math.Min(255,(int)(128+420*(.51-(v-low)/(double)(high-low)))));digit.SetPixel(x,y,Color.FromArgb(tone,tone,tone));
-     }
-     if(count<.015*r.Width*r.Height||count>.55*r.Width*r.Height)return false;
-     int left=0,right=r.Width-1;
-     // Exclude the clipped edge of the currency icon, but never accept half a digit.
-     for(int x=0;x<r.Width;x++){
-      int n=0;for(int y=0;y<r.Height;y++)if(digit.GetPixel(x,y).R<105)n++;
-      if(n==0){left=x+1;continue;}
-      if(x==0&&index==0){
-       while(x<r.Width/8&&n!=0){n=0;x++;for(int y=0;y<r.Height;y++)if(digit.GetPixel(x,y).R<105)n++;}
-       if(n>0)return false;left=x+1;continue;
-      }
-      break;
-     }
-     while(right>=left){
-      bool blank=true;for(int y=0;y<r.Height;y++)if(digit.GetPixel(right,y).R<105){blank=false;break;}
-      if(!blank)break;right--;
-     }
-     if(right<=left||right==r.Width-1||left==0)return false;
-     g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-     g.DrawImage(digit,new Rectangle(index++==0?99:455,24,(int)Math.Round((right-left+1)*2.35/s),80),new Rectangle(left,0,right-left+1,r.Height),GraphicsUnit.Pixel);
-    }
-   }
-   if(WalletPair22(pair,out gems,out fate))return true;
-   foreach(int width in new[]{500,850,590}){
-    using(var scaled=new Bitmap(pair,width,width*130/700))
-     if(WalletPair22(scaled,out gems,out fate))return true;
-   }
-   return false;
-  }
+  return Balance221(b,new Rectangle((int)Math.Round(279*s),(int)Math.Round(33*s),(int)Math.Round(89*s),(int)Math.Round(35*s)),s,322*s,out gems)
+      &&Balance221(b,new Rectangle((int)Math.Round(484*s),(int)Math.Round(33*s),(int)Math.Round(52*s),(int)Math.Round(35*s)),s,509*s,out fate);
  }
- static void Wallet(Bitmap b){
+ static void Wallet(Bitmap b,bool sampled=false){
   if(Empty22(b)){Send(new {waiting=true,reason="blank"});return;}
+  double s=b.Width/696.0;
+  int gems,fate;
+  if(!sampled&&b.Height/s>=100&&b.Height/s<=128){
+   if(Counters22(b,out gems,out fate)){
+    string preview=TimePreview(b,new Rectangle((int)(243*s),(int)(26*s),(int)(306*s),(int)(51*s)));
+    Send(new {gems=gems,fate=fate,preview=preview});return;
+   }
+   // Never retry a failed, known-layout capture on the entire toolbar.
+   Send(new {waiting=true,reason="digits"});return;
+  }
   using(var strip=new Bitmap(1500,Math.Max(105,Math.Min(420,1500*b.Height/b.Width)))){
    using(var g=Graphics.FromImage(strip)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(Point.Empty,strip.Size));}
-   int gems,fate;
-   if(Counters22(b,out gems,out fate)||WalletPair22(strip,out gems,out fate)){Send(new {gems=gems,fate=fate});return;}
+   if(WalletPair22(strip,out gems,out fate)){Send(new {gems=gems,fate=fate});return;}
    // Light text over the dark pills. Leave a margin so OCR can read a lone zero.
    using(var copy=new Bitmap(strip.Width,strip.Height+50))using(var g=Graphics.FromImage(copy)){
     g.Clear(Color.White);
@@ -1605,7 +1669,7 @@ internal sealed partial class AtlasLive:Form {
    }else if(mode=="--wallet-sample"){
     using(var b=new Bitmap(680,108))using(var g=Graphics.FromImage(b))using(var f=new Font("Segoe UI",30,FontStyle.Bold,GraphicsUnit.Pixel)){
      g.Clear(Color.FromArgb(30,34,56));g.DrawString("12530",f,Brushes.White,150,30);g.DrawString("27",f,Brushes.White,410,30);
-     Wallet(b);
+     Wallet(b,true);
     }
    }else if(mode=="--wish-sample"){
     using(var b=new Bitmap(1500,790))using(var g=Graphics.FromImage(b))using(var f=new Font("Segoe UI",22,FontStyle.Bold,GraphicsUnit.Pixel)){
@@ -1678,7 +1742,8 @@ internal sealed partial class AtlasLive:Form {
    var w=GetForegroundWindow();RECT r;var loc=new Point();
    if(!GameWindow(w)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true,reason="focus"});return 0;}
    var client=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
-   var a=new Rectangle(loc.X,loc.Y,(int)(r.right*.83),(int)(r.bottom*.9));
+   // Include the bottom-left Quest Overview button. Exclude the UID on the right.
+   var a=new Rectangle(loc.X,loc.Y,(int)(r.right*.83),r.bottom);
    var list=new Rectangle(loc.X+r.right/35,loc.Y+r.bottom/6,(int)(r.right*.31),(int)(r.bottom*.66));
    Point before=Point.Empty;
    if(scroll&&(previous==null||w!=lastQuestWin22||pageAge22.ElapsedMilliseconds>3500||!GetCursorPos(out before)||!list.Contains(before)||WindowFromPoint(before)!=w)){
@@ -1691,7 +1756,8 @@ internal sealed partial class AtlasLive:Form {
     using(var scaled=new Bitmap((int)(b.Width*k),(int)(b.Height*k))){
      using(var g=Graphics.FromImage(scaled)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(Point.Empty,scaled.Size));}
      string page=Recognize(scaled);
-     bool ready=Regex.IsMatch(page,@"\b(?:quests|archon quest|world quest|story quest|travel log|navigation|commission quests|quest overview)\b",RegexOptions.IgnoreCase);
+     // Never use a generic "Navigation" label as permission to scroll.
+     bool ready=Regex.IsMatch(page,@"(?im)^\W*(?:in\s+progress|quests|archon quests?|world quests?|story quests?|travel log|commission quests?|quest overview)\b",RegexOptions.IgnoreCase);
      if(Down(27)||w!=GetForegroundWindow()){Send(new {cancelled=true});return 0;}
      if(!scroll){
       if(ready){lastPage22=page;lastQuestWin22=w;pageAge22.Restart();}
