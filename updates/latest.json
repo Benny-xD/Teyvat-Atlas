@@ -1,11 +1,12 @@
 {
-  "version": "0.21.1",
-  "size": 12334884,
-  "sha256": "3468355aa1b375406c6fc4829e719e7df3579fa5e2671ed6b02de8a440c46147",
+  "version": "0.22.0",
+  "size": 12350374,
+  "sha256": "86e19d00624ec5d1dd1dd0273f1ebd6ac1be34a31ababd2de149e1c493fda349",
   "notes": [
-    "TCG Helper při 100% krytí správně nastaví průhlednost okna. Při návratu do hry obnoví umístění panelu nad hrou a zkontroluje jeho stav ve Windows.",
-    "Tlačítko Test překrytí ukáže panel na 5 sekund i bez spuštěné hry. V Atlasu zůstane informace o posledním rozpoznaném okně hry.",
-    "Počítadla můžeš přesunout na druhý monitor. Pokud výhradní Fullscreen panel překryje, přepni hru do okna bez okrajů nebo do režimu Windowed.",
+    "Přání · Sken zásob čte Primogemy a Fate i na světlém pozadí. Při živém skenu porovná dva snímky. Před uložením zkontroluj částky i typ banneru.",
+    "Questy · V Synchronizaci můžeš načíst viditelné anglické názvy z deníku. Volitelný posun kolečkem vyžaduje kurzor nad seznamem ve hře. Výsledek před sloučením zkontroluj.",
+    "Quest Helper · Přehled oblastí, evidované odměny a historie dokončení. Vybraný quest můžeš sledovat v LIVE včetně dostupné značky a potvrdit zachycené dokončení.",
+    "LIVE · Obnovení sledování po návratu do hry, změně měřítka nebo patra. Radar při ztrátě polohy schová nepotvrzený bod. Úpravy kalibrace a rozpoznání mapy pro širokoúhlé monitory.",
     "Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy."
   ],
   "channel": "stable"

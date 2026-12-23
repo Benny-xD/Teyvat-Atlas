@@ -2,6 +2,14 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.22.0 · Quest Helper 2.0 a opravy LIVE
+
+- Přání · Sken zásob čte Primogemy a Fate i na světlém pozadí. Při živém skenu porovná dva snímky. Před uložením zkontroluj částky i typ banneru.
+- Questy · V Synchronizaci můžeš načíst viditelné anglické názvy z deníku. Volitelný posun kolečkem vyžaduje kurzor nad seznamem ve hře. Výsledek před sloučením zkontroluj.
+- Quest Helper · Přehled oblastí, evidované odměny a historie dokončení. Vybraný quest můžeš sledovat v LIVE včetně dostupné značky a potvrdit zachycené dokončení.
+- LIVE · Obnovení sledování po návratu do hry, změně měřítka nebo patra. Radar při ztrátě polohy schová nepotvrzený bod. Úpravy kalibrace a rozpoznání mapy pro širokoúhlé monitory.
+- Před restartem ulož rozpracované přání. Aktualizace zachová uložené profily a mapy.
+
 ## 0.21.1 · Oprava překrytí TCG Helperu
 
 - TCG Helper při 100% krytí správně nastaví průhlednost okna. Při návratu do hry obnoví umístění panelu nad hrou a zkontroluje jeho stav ve Windows.
