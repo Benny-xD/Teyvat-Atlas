@@ -1,11 +1,11 @@
 {
-  "version": "0.20.6",
-  "size": 12312345,
-  "sha256": "f5c8baa58040b06505977b8563f045d5bb3bbcc39559a827fa75faf719b6dd0d",
+  "version": "0.20.7",
+  "size": 12311563,
+  "sha256": "d8dce1670722598e4d0ca48ef19f910aef978bd36527e20274443d05a6813a4f",
   "notes": [
-    "Skener historie nyní čte název předmětu, datum a čas samostatně. Při výpadku OCR zkusí zpracovat číslice samostatně a nečitelný čas zobrazí ke kontrole.",
-    "Opravené snímání při HDR a rozpoznání Permanent Wish. Pro tento banner vyber Standardní, pro Character Event Wish vyber Postavy.",
-    "Automatické listování toleruje malé změny jasu v HDR. Když nelze bezpečně kliknout, lze listovat ve hře bez opakovaného zapínání čtení. Před uložením zkontroluj přečtená přání v náhledu."
+    "Když skener přečte datum a nerozpozná čas, přání zůstane v náhledu. Do žlutého řádku doplň čas podle výřezu včetně sekund. Stačí zadat šest číslic.",
+    "Skener lépe rozlišuje číslice a oddělovače v čase. Neúplný čas nelze uložit.",
+    "Pokud hra nepovolí automatické listování, otáčej stránky ve hře ručně. Před aktualizací ulož rozpracovaný náhled."
   ],
   "channel": "stable"
 }
