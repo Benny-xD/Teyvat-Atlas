@@ -2,6 +2,17 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.23.0 · Synchronizace dokončených questů
+
+- Questy · Načíst dokončené průběžně čte otevřené anglické nabídky Travel Log, Story Quest Collection a seznam úkolů u správce reputace. Spusť čtení v Atlasu, ve hře listuj a na každé obrazovce chvíli počkej.
+- Travel Log a Story Quests · Atlas kontroluje značky dokončení u konkrétních karet. Rozpoznané akty rozloží na úkoly z katalogu. Zamčené příběhy a nejasné shody přeskočí.
+- Reputation · Atlas přiřadí stav Claimed k názvu úkolu na stejném řádku. Počet splněných ve hře se ukazuje zvlášť od počtu rozpoznaných úkolů.
+- Kontrola před uložením · Dvě shody při živém čtení, možnost vybrat snímky a společný výběr bez duplicit pro aktuální UID. Původní postup a poznámky zůstávají zachované.
+
+**Jak číst průběh hry**
+
+V Atlasu vyber správný profil a otevři **Questy → Načíst dokončené → Spustit automatické čtení**. Ve hře nech každou stránku asi 3–5 sekund stát. V Travel Logu otevři i jednotlivé Story Quest Collection. U správce reputace zobraz seznam úkolů regionu. Potom v Atlasu zvol **Zastavit a zkontrolovat** a ulož výběr. Hra musí být při čtení v popředí. Sken pracuje lokálně, neovládá herní nabídky a nemá přístup ke skrytým záznamům. Výsledky závisí na čitelnosti názvů a značek.
+
 ## 0.22.1 · LIVE, sken zásob a deník
 
 - LIVE · Atlas ověřuje šipku hráče a při hledání polohy zohledňuje světlý kužel kamery i úzké řeky. Při ztrátě minimapy skryje radar a pozastaví hledání. Po zavření velké mapy využije její střed k rychlejšímu hledání v okolí.

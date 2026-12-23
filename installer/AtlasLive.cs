@@ -999,12 +999,13 @@ internal sealed partial class AtlasLive:Form {
    }
   }
  }
- static int ReadOCR(){
+ static int ReadOCR(bool archive=false){
   try{
    var data=Console.ReadLine();if(data==null||data.Length>460000)return 2;
    using(var stream=new MemoryStream(Convert.FromBase64String(data)))
    using(var im=new Bitmap(stream)){
     if(im.Width>2200||im.Height>2200)return 3;
+    if(archive){if(im.Width<600||im.Height<320)return 3;return ArchivePage23(im,IntPtr.Zero);}
     Send(new {text=Recognize(im)});return 0;
    }
   }catch{Send(new {error="OCR"});return 4;}
@@ -1731,6 +1732,80 @@ internal sealed partial class AtlasLive:Form {
   }
  }
  // One local stdin channel per scanning session. Frames never persist on disk.
+ // Archive scans never send input. Discard the UID strip before OCR.
+ static int ReadArchive23(){
+  try{
+   InitDpi();var w=GetForegroundWindow();RECT r;var loc=new Point();
+   if(!GameWindow(w)||Down(27)||!GetClientRect(w,out r)||!ClientToScreen(w,ref loc)||r.right<640||r.bottom<360||r.right>10000||r.bottom>6000){Send(new {waiting=true,reason="focus"});return 0;}
+   var client=new Rectangle(loc.X,loc.Y,r.right,r.bottom);
+   var crop=new Rectangle(loc.X,loc.Y,r.right,(int)(r.bottom*.94));
+   using(var b=new Bitmap(crop.Width,crop.Height)){
+    bool used;
+    if(!WishPixels(w,client,crop,b,out used)||Empty22(b)||GetForegroundWindow()!=w){Send(new {waiting=true,reason="blank"});return 0;}
+    return ArchivePage23(b,w);
+   }
+  }catch{Send(new {error="OCR"});return 4;}
+ }
+ // A broken green ring and a check on a pale caption. Test both the
+ // positive strokes and their empty spaces, independently of zoom and HDR.
+ static List<int[]> ArchiveMarks23(Bitmap b){
+  int w=b.Width,h=b.Height;
+  var result=new List<int[]>();var bits=b.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  var raw=new byte[bits.Stride*h];try{Marshal.Copy(bits.Scan0,raw,0,raw.Length);}finally{b.UnlockBits(bits);}
+  var mask=new byte[w*h];int min=Math.Max(10,h/76),max=Math.Min(95,h/16);
+  for(int y=1;y<h-1;y++)for(int x=1,p=y*bits.Stride+4;x<w-1;x++,p+=4){
+   int g=raw[p+1],r=raw[p+2],blue=raw[p];
+   if(g>=147&&g-r>=-5&&g-blue>=47&&r-blue>=8&&g-r<(g-blue)*.82)mask[y*w+x]=1;
+  }
+  var queue=new int[w*h];var boxes=new List<Rectangle>();
+  for(int pos=w;pos<mask.Length-w&&result.Count<250;pos++){
+   if(mask[pos]!=1)continue;
+   queue[0]=pos;mask[pos]=2;int count=1,x0=w,x1=0,y0=h,y1=0;
+   for(int i=0;i<count;i++){
+    int p=queue[i],x=p%w,y=p/w;x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);
+    for(int row=p-w;row<=p+w;row+=w)for(int j=row-1;j<=row+1;j++)if(mask[j]==1){mask[j]=2;queue[count++]=j;}
+   }
+   int d=y1-y0+1;
+   if(y0<h/10||d<min||d>max||x1-x0<d*.69||x1-x0>d*1.14||count<d*d*.11||count>d*d*.62||x0+d>=w)continue;
+   int light=0;for(int y=y0;y<=y1;y++)for(int x=x0;x<x0+d;x++){
+    int p=y*bits.Stride+x*4;if(raw[p+1]>189&&raw[p+2]>175&&raw[p]>175)light++;
+   }
+   if(light<d*d*.43)continue;
+   int ring=0,stroke=0,clear=0;
+   for(int i=0;i<12;i++){
+    double ang=(i+2)*Math.PI*2/15;
+    if(Ink23(mask,w,x0,y0,d,.50+.426*Math.Cos(ang),.50+.426*Math.Sin(ang)))ring++;
+   }
+   for(int i=0;i<=6;i++){
+    if(Ink23(mask,w,x0,y0,d,.54+i*.063,.64-i*.061))stroke++;
+    if(!Ink23(mask,w,x0,y0,d,.28+i*.056,.28))clear++;
+   }
+   if(ring>=8&&stroke>=5&&clear>=3&&Ink23(mask,w,x0,y0,d,.38,.48)&&!Ink23(mask,w,x0,y0,d,.31,.67)){
+    result.Add(new int[]{x0+d/2,y0+d/2,1});
+    boxes.Add(new Rectangle(x0-1,y0-1,d+2,d+2));
+   }
+  }
+  // The icon can touch the final word and OCR may turn it into a letter.
+  if(boxes.Count>0)using(var g=Graphics.FromImage(b))g.FillRectangles(Brushes.White,boxes.ToArray());
+  return result;
+ }
+ static bool Ink23(byte[] mask,int w,int x,int y,int d,double fx,double fy){
+  int a=x+(int)(fx*d),b=y+(int)(fy*d),r=Math.Max(1,d/25);
+  for(int i=Math.Max(y,b-r);i<=Math.Min(y+d-1,b+r);i++)
+   for(int j=Math.Max(x,a-r);j<=Math.Min(x+d-1,a+r);j++)if(mask[i*w+j]!=0)return true;
+  return false;
+ }
+ static int ArchivePage23(Bitmap b,IntPtr w){
+  double k=Math.Min(2,Math.Min(2560.0/b.Width,1500.0/b.Height));
+  using(var scaled=new Bitmap((int)Math.Round(b.Width*k),(int)Math.Round(b.Height*k))){
+   using(var g=Graphics.FromImage(scaled)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.DrawImage(b,new Rectangle(Point.Empty,scaled.Size));}
+   var words=new List<Word>();var marks=ArchiveMarks23(scaled);
+   Recognize(scaled,words);
+   if(w!=IntPtr.Zero&&(GetForegroundWindow()!=w||Down(27))){Send(new {cancelled=true});return 0;}
+   Send(new {width=scaled.Width,height=scaled.Height,words=words,marks=marks});
+   return 0;
+  }
+ }
  static IntPtr lastQuestWin22;
  static string lastPage22;
  static readonly Stopwatch pageAge22=new Stopwatch();
@@ -1781,12 +1856,12 @@ internal sealed partial class AtlasLive:Form {
     for(string line;(line=input.ReadLine())!=null;){
      int k=line.IndexOf('|');if(k<1||k>24||line.Length>460030){Send(new {error="OCR"});continue;}
      string mode=line.Substring(0,k);
-     if(mode!="--quest-window"&&mode!="--quest-scroll"&&mode!="--ocr"&&mode!="--wish-window"&&mode!="--wish-image"&&mode!="--wish-next"&&mode!="--wallet"&&mode!="--wallet-image"&&mode!="--wish-sample"&&mode!="--wallet-sample"){
+     if(mode!="--quest-photo"&&mode!="--quest-archive"&&mode!="--quest-window"&&mode!="--quest-scroll"&&mode!="--ocr"&&mode!="--wish-window"&&mode!="--wish-image"&&mode!="--wish-next"&&mode!="--wallet"&&mode!="--wallet-image"&&mode!="--wish-sample"&&mode!="--wallet-sample"){
       Send(new {error="OCR"});continue;
      }
      using(var body=new StringReader(line.Substring(k+1)+"\n")){
       Console.SetIn(body);
-      int status=mode.StartsWith("--quest-")?ReadQuest22(mode=="--quest-scroll"):mode=="--ocr"?ReadOCR():ReadWish(mode);
+      int status=mode=="--quest-photo"?ReadOCR(true):mode=="--quest-archive"?ReadArchive23():mode.StartsWith("--quest-")?ReadQuest22(mode=="--quest-scroll"):mode=="--ocr"?ReadOCR():ReadWish(mode);
       if(status==2||status==3)Send(new {error="OCR"});
       if(status!=0)engine=null;
       Console.SetIn(original);

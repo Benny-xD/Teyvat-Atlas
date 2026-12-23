@@ -1,12 +1,12 @@
 {
-  "version": "0.22.1",
-  "size": 12353777,
-  "sha256": "8ff164d2ed25102c0a2f74034ec8db5e0b6504e15618545d942e4d938194a2c7",
+  "version": "0.23.0",
+  "size": 12362079,
+  "sha256": "3bba553890030048cec40646ca973af534e37d7fc2921fa5605ab0a2038b0900",
   "notes": [
-    "LIVE · Atlas ověřuje šipku hráče a při hledání polohy zohledňuje světlý kužel kamery i úzké řeky. Při ztrátě minimapy skryje radar a pozastaví hledání. Po zavření velké mapy využije její střed k rychlejšímu hledání v okolí.",
-    "Zkratky · Pokud je zkratka obsazená, Atlas zkusí Ctrl + Shift se stejnou klávesou. Dočasné náhrady uvidíš v panelu LIVE, uložené nastavení zůstává stejné.",
-    "Přání · Sken obrazovky Wish ověřuje celé částky a zobrazuje výřez počítadel. Před uložením zkontroluj čísla a druh Fate.",
-    "Questy · Automatický posun rozpoznává anglický deník In Progress i tlačítko Quest Overview. Pokud hra posun nepovolí, můžeš listovat ručně."
+    "Questy · Načíst dokončené průběžně čte otevřené anglické nabídky Travel Log, Story Quest Collection a seznam úkolů u správce reputace. Spusť čtení v Atlasu, ve hře listuj a na každé obrazovce chvíli počkej.",
+    "Travel Log a Story Quests · Atlas kontroluje značky dokončení u konkrétních karet. Rozpoznané akty rozloží na úkoly z katalogu. Zamčené příběhy a nejasné shody přeskočí.",
+    "Reputation · Atlas přiřadí stav Claimed k názvu úkolu na stejném řádku. Počet splněných ve hře se ukazuje zvlášť od počtu rozpoznaných úkolů.",
+    "Kontrola před uložením · Dvě shody při živém čtení, možnost vybrat snímky a společný výběr bez duplicit pro aktuální UID. Původní postup a poznámky zůstávají zachované."
   ],
   "channel": "stable"
 }
