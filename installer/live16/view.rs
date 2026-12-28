@@ -22,7 +22,7 @@ pub unsafe extern "C" fn atlas_read_slider(
 ) -> f64 {
     if src.is_null()
         || !(15..=600).contains(&w)
-        || !(15..=1300).contains(&h)
+        || !(15..=2160).contains(&h)
         || !(4 * w..=4096).contains(&stride)
         || !(640..=16384).contains(&fw)
         || !(400..=10000).contains(&fh)
@@ -38,6 +38,14 @@ pub unsafe extern "C" fn atlas_read_slider(
     ) else {
         return 0.;
     };
+    // The automatic M detector receives the original Helper probe rectangle.
+    // Keep scale measurement separate from deciding if the map is open.
+    if map == -1 {
+        let (hit, _) = gh_cv::map_state::MapScreenStateMachine::is_slider_probe(
+            Some(frame), fw as usize, fh as usize
+        );
+        return if hit { 1. } else { 0. };
+    }
     let read =
         ZoomSliderDetector::detect_in_roi(frame, fw as usize, fh as usize, x as usize, y as usize);
     // Correlation alone can also accept a uniform white loading screen.

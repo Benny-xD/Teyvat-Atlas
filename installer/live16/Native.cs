@@ -58,6 +58,37 @@ sealed class Native16 : IDisposable {
    }
   }catch{Dispose();throw;}
  }
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl)]delegate int Panel52(IntPtr src,UIntPtr width,UIntPtr height,[In] double[] pts,UIntPtr count,[Out] double[] result);
+ Panel52 panel52;
+ public bool CheckPanel52(){
+  using(var image=new Bitmap(1280,720,PixelFormat.Format32bppArgb)){
+   var pins=new double[]{423,361,721,280};
+   using(var g=Graphics.FromImage(image))g.Clear(Color.FromArgb(95,99,97));
+   if(ReadPanel52(image,pins)!=null)return false;
+   using(var g=Graphics.FromImage(image))
+   using(var header=new SolidBrush(Color.FromArgb(61,70,85)))
+   using(var body=new SolidBrush(Color.FromArgb(218,214,202)))
+   using(var edge=new Pen(Color.White,3f)){
+    g.FillRectangle(header,956,0,324,48);g.FillRectangle(body,956,48,324,672);
+    g.DrawEllipse(edge,700,259,42,42);
+   }
+   var result=ReadPanel52(image,pins);
+   if(result==null||result[0]!=2||Math.Abs(result[2]-721)>5||Math.Abs(result[3]-280)>5)return false;
+   using(var g=Graphics.FromImage(image))g.FillRectangle(Brushes.White,956,48,324,672);
+   result=ReadPanel52(image,pins);
+   return result!=null&&result[0]==2;
+  }
+ }
+ public double[] ReadPanel52(Bitmap src,double[] points){
+  if(colors!=null)return colors.ReadPanel52(src,points);
+  if(panel52==null)panel52=(Panel52)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"atlas_panel52"),typeof(Panel52));
+  var result=new double[4];
+  int count=points.Length/2;
+  var bits=src.LockBits(new Rectangle(Point.Empty,src.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  try{
+   return bits.Stride==4*src.Width&&panel52(bits.Scan0,(UIntPtr)src.Width,(UIntPtr)src.Height,count==0?new double[2]:points,(UIntPtr)count,result)>0?result:null;
+  }finally{src.UnlockBits(bits);}
+ }
  public int Direction(Bitmap src,double prior,out double angle,out double quality,out double body,out double bodyQuality){
   if(colors!=null)return colors.Direction(src,prior,out angle,out quality,out body,out bodyQuality);
   angle=-1;quality=0;body=-1;bodyQuality=0;
@@ -82,8 +113,25 @@ sealed class Native16 : IDisposable {
   try{return motion(bits.Scan0,src.Width,bits.Stride,reset?1:0,cx,cy,map,scale,result)==1?result:null;}
   finally{src.UnlockBits(bits);}
  }
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl)]delegate int ChatProbe(IntPtr p,int width,int height,int stride,int fw,int fh);
+ ChatProbe chatDetector;
+ public int Chat570(Bitmap image,int fw,int fh){
+  if(chatDetector==null)chatDetector=(ChatProbe)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"atlas_chat570"),typeof(ChatProbe));
+  var bits=image.LockBits(new Rectangle(Point.Empty,image.Size),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+  try{return chatDetector(bits.Scan0,image.Width,image.Height,bits.Stride,fw,fh);}
+  finally{image.UnlockBits(bits);}
+ }
  public bool CheckHDR(){return ((Check)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"check_hdr"),typeof(Check)))(fill)==1;}
- public int Run(){return ((Match)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"atlas_engine"),typeof(Match)))();}
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl)]delegate int ReadText(IntPtr src,int w,int h,int stride,IntPtr output,int limit);
+ [UnmanagedFunctionPointer(CallingConvention.Cdecl)]delegate void SetText(ReadText reader);
+ static readonly ReadText readText=AtlasLive.ReadText56;
+ public int Run(){
+  if(!String.IsNullOrEmpty(Environment.GetEnvironmentVariable("ATLAS_POSITION_56"))){
+   var setText=(SetText)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"atlas_ocr56"),typeof(SetText));
+   setText(readText);
+  }
+  return ((Match)Marshal.GetDelegateForFunctionPointer(GetProcAddress(library,"atlas_engine"),typeof(Match)))();
+ }
  public int Read(IntPtr window,Rectangle client,Rectangle crop,Bitmap target){
   if(window==IntPtr.Zero||!client.Contains(crop)||target.Size!=crop.Size)return -1;
   var bits=target.LockBits(new Rectangle(Point.Empty,crop.Size),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);

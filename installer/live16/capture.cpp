@@ -145,7 +145,18 @@ struct Session {
         D3D11_BOX box{UINT(x),UINT(y),0,UINT(x+cw),UINT(y+ch),1};
         ctx->CopySubresourceRegion(staging.get(),0,0,0,0,texture.get(),0,&box);
         D3D11_MAPPED_SUBRESOURCE map{};
-        check_hresult(ctx->Map(staging.get(),0,D3D11_MAP_READ,0,&map));
+        // A busy GPU must not stall the UI thread after a fullscreen switch.
+        HRESULT hr=ctx->Map(staging.get(),0,D3D11_MAP_READ,D3D11_MAP_FLAG_DO_NOT_WAIT,&map);
+        if(hr==DXGI_ERROR_WAS_STILL_DRAWING){
+            ctx->Flush();
+            const auto start=GetTickCount64();
+            do{
+                if(GetTickCount64()-start>=55)return -2;
+                Sleep(1);
+                hr=ctx->Map(staging.get(),0,D3D11_MAP_READ,D3D11_MAP_FLAG_DO_NOT_WAIT,&map);
+            }while(hr==DXGI_ERROR_WAS_STILL_DRAWING);
+        }
+        check_hresult(hr);
         // Wish History uses a large, nearly uniform pale panel. Derive its white
         // point before conversion to 8 bits so highlights do not erase the dates.
         if(history){
@@ -186,7 +197,7 @@ static Session* live=nullptr;
 static int grab_impl(HWND window,int x,int y,int w,int h,int stride,unsigned char* dest,FillLut fn,bool wishes){
     try{
         if(!window||GetForegroundWindow()!=window){delete live;live=nullptr;return -1;}
-        if(!dest||w<=0||h<=0||w>(wishes?8192:2400)||h>(wishes?4800:2400)||stride<4*w||stride>32768)return -1;
+        if(!dest||w<=0||h<=0||w>8192||h>(wishes?4800:4320)||stride<4*w||stride>32768)return -1;
         HMONITOR monitor=MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST);
         bool recheck=!live||live->history!=wishes||live->window!=window||monitor!=live->monitor||GetTickCount64()-live->probe>3000;
         if(recheck){

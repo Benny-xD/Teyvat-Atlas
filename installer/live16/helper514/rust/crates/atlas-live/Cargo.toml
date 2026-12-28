@@ -1,0 +1,17 @@
+[package]
+name = "atlas-live"
+version = "0.0.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "../../../../tracker.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+image.workspace = true
+gh-core.workspace = true
+gh-cv.workspace = true
+ndarray.workspace = true
+serde_json.workspace = true

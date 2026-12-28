@@ -2,6 +2,21 @@
 
 [**Stáhnout instalátor pro Windows 10 a 11 (x64)**](https://github.com/Benny-xD/Teyvat-Atlas/releases/latest/download/Teyvat-Atlas-Setup.exe) · [Přehled vydání](https://github.com/Benny-xD/Teyvat-Atlas/releases)
 
+## 0.58.0 · Kompas LIVE 3.2
+
+Atlas určuje polohu z obrazu minimapy a vlastních mapových podkladů. Genshin Helper nemusíš instalovat ani spouštět. Při prvním použití počkej, až si Atlas připraví místní data terénu.
+
+- V **Kompas LIVE → Ovládání → Obnovování radaru** můžeš vybrat automatický režim nebo limit 30, 60, 90 či 120 sn./s. Atlas zachová tvoji předchozí volbu. Skutečná frekvence závisí na monitoru a výkonu počítače.
+- Radar běží na vlastním vlákně a používá hardwarovou akceleraci podle možností Windows. Při pohybu krátce odhaduje další posun a při stání tlumí chvění. Opožděný podklad mapy už nevrací značku zpět.
+- Po teleportaci Atlas ověřuje místo přistání podle terénu. Při výpadku měření označí poslední známou polohu. Předpověď pohybu se nepoužívá pro sběr ani navigaci.
+- Automatická kalibrace rozliší rozložení minimapy pro myš a ovladač. Diagnostika ukáže čas snímání, výpočtu a přípravy snímku radaru. Volitelný místní záznam relace obsahuje výřezy minimapy, ze kterých lze poznat navštívená místa.
+
+### Další změny od veřejné verze 0.29.2
+
+- **Sběr a inventář** rozpoznávají anglické hlášky *Obtained* a *Received*. Zápis rozpoznaných materiálů můžeš vypnout nebo vrátit. U blízkých Oculů Atlas porovná polohu i patro a při nejistotě nabídne výběr.
+- **Asistent hry** pomáhá s viditelnými cíli úkolů, dialogy a výbavou. Combat Helper sleduje odpočty dovedností E a Q.
+- **Můj den v Teyvatu** nabízí doporučení pro Resin, materiály a úkoly. Optimalizátor pomáhá sestavit dvě družstva bez duplicit výbavy.
+
 ## 0.29.2 · Menší rozhraní a přehlednější artefakty
 
 - V části **Artefakty → Co upravit** se ikona ani název cílové sady nepřekrývají s doporučenými staty. Dlouhé názvy se zalomí na další řádek.
@@ -107,7 +122,7 @@ Rozpoznávání zpracovává obraz aktivního okna hry na počítači. Pro čten
 
 - LIVE sleduje pevnou i otáčivou minimapu, po ztrátě polohy ji vyhledá znovu a ověřuje přechody mezi světy i patry. V ovládání můžeš přepnout limit snímání na 30 nebo 60 snímků za sekundu. Skutečnou rychlost uvidíš v navigaci.
 - Ve Windows jsou dostupné snímání přes Windows Graphics Capture s převodem HDR a záložní režim GDI. Část sledování využívá [Genshin Helper](https://github.com/tuanminh26596/Genshin-helper) pod [licencí MIT](installer/live16/LICENSE-Helper.txt).
-- Volitelný doplněk **Atlas-Mapy** najdeš po nové instalaci pod ikonou Atlasu u hodin. Po aktualizaci ze starší verze si můžeš [stáhnout doplněk jako ZIP](https://github.com/Benny-xD/Teyvat-Atlas/raw/v0.29.2/updates/Atlas-Mapy-0.29.2.zip) a rozbalit ho.
+- Volitelný doplněk **Atlas-Mapy** najdeš po nové instalaci pod ikonou Atlasu u hodin. Po aktualizaci ze starší verze si můžeš [stáhnout doplněk jako ZIP](https://github.com/Benny-xD/Teyvat-Atlas/raw/v0.58.0/updates/Atlas-Mapy-0.58.0.zip) a rozbalit ho.
 - V Chrome nebo Edge otevři správu rozšíření, zapni vývojářský režim a přes **Načíst rozbalené** vyber složku s manifestem. V tomtéž prohlížeči otevři jednu kartu Atlasu na **LIVE → Propojení** a podporovanou mapu (HoYoLAB, AppSample nebo Kongying). Zkontroluj svět a náhled změn před potvrzením. Pro samostatné okno Atlasu lze použít přenos souborem JSON.
 - Práce s místní mapou je rychlejší, plánování tras zohledňuje teleporty. Aktualizace také vylepšuje skenování přání, výběr týmů a hodnocení výbavy. Při neúplné obnově profilu zůstávají dříve načtené údaje zachované.
 

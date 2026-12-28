@@ -1,11 +1,17 @@
 {
-  "version": "0.29.2",
-  "size": 12089612,
-  "sha256": "bf991f5b2485bd6335ff107b560c59998608c60ed84463e20111c2c44ed63d0d",
+  "version": "0.58.0",
+  "size": 13127773,
+  "sha256": "97e04cc01dd211b15a80e0b44577b43cdeae675450dedc74429fd881269e0d32",
   "notes": [
-    "Artefakty · Ikona a název cílové sady mají vlastní prostor i při dlouhém seznamu statů. Doporučení pro hodiny, pohár a korunu zůstávají čitelná.",
-    "Navigace · Užší postranní panel, menší písmo a nižší tlačítka uvolní místo pro obsah.",
-    "Rozhraní · Menší záhlaví, nadpisy a mezery na velkých monitorech. Ve Zbraních je pod náhledem vidět větší část nasazené výbavy."
+    "LIVE 3.2 vykresluje radar v samostatném vlákně. Opožděný podklad mapy už nevrací značku na starší polohu ani nemění poslední směr.",
+    "V nastavení Kompasu LIVE najdeš automatický režim a limity 30, 60, 90 a 120 snímků za sekundu. Stávající volba zůstává uložená. Automatika zohledňuje výkon a frekvenci monitoru. Snímání hry má samostatný limit.",
+    "Při rovnoměrném pohybu radar krátce odhaduje další posun až o tři obrazové body. Při stání tlumí drobné chvění. Sběr, inventář a navigace vycházejí z ověřených měření.",
+    "Při krátkém výpadku odhad do 300 ms odezní. Pokud je minimapa stále vidět, radar může krátce ukázat poslední polohu s upozorněním. Po potvrzeném teleportu se odhad zahodí.",
+    "Terén ve směru pohybu se načítá na pozadí z místních dat. Vytváření rastrových map využívá více vláken. Při načítání okolních dílků si Atlas ponechá už spočítané údaje o terénu.",
+    "Po načítací obrazovce bez známého cíle hledá Atlas rovnou v globálním indexu. Při nejistotě pokračuje místním hledáním. Přistání musí potvrdit shoda s terénem.",
+    "Radar využívá hardwarovou akceleraci WPF tam, kde ji Windows poskytují. Při selhání samostatného vykreslování zůstává k dispozici původní vykreslení.",
+    "Automatická kalibrace kontroluje velikost a umístění minimapy po změně rozlišení. Rozpoznává rozložení pro myš a ovladač a chrání ruční nastavení.",
+    "Diagnostika ukazuje limit radaru, obnovovací frekvenci monitoru, odezvu, nepravidelné snímky a počet zachycených opožděných aktualizací. Časování lze uložit do místního záznamu relace."
   ],
   "channel": "stable"
 }

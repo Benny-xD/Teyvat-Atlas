@@ -12,8 +12,10 @@ mod gh514 {
     pub mod hdr;
 }
 mod hybrid;
+mod position56;
 mod view;
 mod worlds;
+mod navigation52;
 use gh514::heading::{shortest_angle_delta, wrap_angle_360};
 
 #[derive(Default, Copy, Clone, Debug)]
@@ -458,7 +460,9 @@ fn run() -> io::Result<()> {
     let mut maps = VecDeque::new();
     let mut helper = gh514::adapter::Session::new(0);
     let mut hybrid = hybrid::Session::default();
+    let mut position = position56::Session::default();
     let mut worlds = worlds::Worlds::default();
+    let mut cave = navigation52::Floors::default();
     let mut floors = hybrid::FloorCheck::default();
     let mut input = io::stdin().lock();
     let mut out = io::stdout().lock();
@@ -471,11 +475,15 @@ fn run() -> io::Result<()> {
         }
         let mut body = vec![0u8; len];
         input.read_exact(&mut body)?;
-        let result = if u(&body, 0) == 18 {
+        let result = if u(&body, 0) == 24 {
+            position.packet(&body)
+        } else if u(&body, 0) == 18 {
             helper.packet(&body)
         } else if u(&body, 0) == 19 {
             hybrid.packet(&maps, &body)
-        } else if u(&body, 0) == 20 {
+        } else if u(&body, 0) == 23 {
+            cave.query(&maps, &body)
+        } else if matches!(u(&body, 0), 20 | 22) {
             worlds.packet(&body)
         } else if u(&body, 0) == 21 {
             floors.packet(&body)
